@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import type { BrowserStoreState, Tab, ActivePage } from '../types';
+import type { BrowserStoreState, Tab, ActivePage, SearchEngineOption } from '../types';
 
 const defaultTab: Tab = {
   id: 'tab-1',
@@ -11,25 +11,58 @@ const defaultTab: Tab = {
   isAgentActive: false,
 };
 
+const applyThemeToDocument = (theme: 'dark' | 'light') => {
+  if (typeof document === 'undefined') return;
+  document.documentElement.setAttribute('data-theme', theme);
+  const colorSchemeMeta = document.querySelector('meta[name="color-scheme"]');
+  if (colorSchemeMeta) {
+    colorSchemeMeta.setAttribute('content', theme);
+  }
+  const themeColorMeta = document.querySelector('meta[name="theme-color"]');
+  if (themeColorMeta) {
+    themeColorMeta.setAttribute('content', theme === 'light' ? '#f1f3f5' : '#18181b');
+  }
+};
+
 const getStoredTheme = (): 'dark' | 'light' => {
   if (typeof window !== 'undefined') {
     try {
       const saved = localStorage.getItem('carule-theme');
       if (saved === 'dark' || saved === 'light') {
-        document.documentElement.setAttribute('data-theme', saved);
+        applyThemeToDocument(saved);
         return saved;
       }
     } catch {
       // ignore
     }
   }
-  if (typeof document !== 'undefined') {
-    document.documentElement.setAttribute('data-theme', 'dark');
-  }
+  applyThemeToDocument('dark');
   return 'dark';
 };
 
+const getStoredSearchEngine = (): SearchEngineOption => {
+  if (typeof window !== 'undefined') {
+    try {
+      const saved = localStorage.getItem('carule-search-engine');
+      if (saved === 'google' || saved === 'duckduckgo' || saved === 'bing') {
+        return saved;
+      }
+    } catch {
+      // ignore
+    }
+  }
+  return 'google';
+};
+
+const buildSearchUrl = (query: string, engine: SearchEngineOption): string => {
+  const encoded = encodeURIComponent(query);
+  if (engine === 'duckduckgo') return `https://duckduckgo.com/?q=${encoded}`;
+  if (engine === 'bing') return `https://www.bing.com/search?q=${encoded}`;
+  return `https://www.google.com/search?q=${encoded}`;
+};
+
 const initialTheme = getStoredTheme();
+const initialSearchEngine = getStoredSearchEngine();
 
 export const useBrowserStore = create<BrowserStoreState>((set, get) => ({
   // Theme
@@ -42,14 +75,6 @@ export const useBrowserStore = create<BrowserStoreState>((set, get) => ({
   tabs: [defaultTab],
   activeTabId: defaultTab.id,
 
-  // Initial Dynamic Island State
-  island: {
-    status: 'idle',
-    message: '',
-    details: undefined,
-    isExpanded: false,
-  },
-
   // Omnibar
   isOmnibarOpen: false,
   omnibarQuery: '',
@@ -60,8 +85,9 @@ export const useBrowserStore = create<BrowserStoreState>((set, get) => ({
   // AI Chat Sidebar Drawer
   isAIChatSidebarOpen: false,
 
-  // Agent Defaults
+  // Agent & Search Defaults
   selectedModel: 'magic',
+  searchEngine: initialSearchEngine,
 
   // Actions
   setActivePage: (page: ActivePage) => set({ activePage: page }),
@@ -165,13 +191,13 @@ export const useBrowserStore = create<BrowserStoreState>((set, get) => ({
   },
 
   navigateActiveTab: (url) => {
-    const { activeTabId } = get();
+    const { activeTabId, searchEngine } = get();
     const formattedUrl =
       url.startsWith('http://') || url.startsWith('https://')
         ? url
         : url.includes('.') && !url.includes(' ')
         ? `https://${url}`
-        : `https://www.google.com/search?q=${encodeURIComponent(url)}`;
+        : buildSearchUrl(url, searchEngine);
 
     let domain = '';
     try {
@@ -251,19 +277,11 @@ export const useBrowserStore = create<BrowserStoreState>((set, get) => ({
     updateTab(activeTabId, {
       url: '',
       title: 'New Tab',
+      favicon: undefined,
       canGoBack: false,
       canGoForward: false,
       isLoading: false,
     });
-  },
-
-  setIslandState: (updates) => {
-    set((state) => ({
-      island: {
-        ...state.island,
-        ...updates,
-      },
-    }));
   },
 
   toggleSidebar: () =>
@@ -279,12 +297,17 @@ export const useBrowserStore = create<BrowserStoreState>((set, get) => ({
 
   setSelectedModel: (model) => set({ selectedModel: model }),
 
+  setSearchEngine: (searchEngine) => {
+    try {
+      localStorage.setItem('carule-search-engine', searchEngine);
+    } catch {}
+    set({ searchEngine });
+  },
+
   toggleTheme: () => {
     const current = get().theme;
     const next = current === 'dark' ? 'light' : 'dark';
-    if (typeof document !== 'undefined') {
-      document.documentElement.setAttribute('data-theme', next);
-    }
+    applyThemeToDocument(next);
     try {
       localStorage.setItem('carule-theme', next);
     } catch {}
@@ -292,9 +315,7 @@ export const useBrowserStore = create<BrowserStoreState>((set, get) => ({
   },
 
   setTheme: (theme: 'dark' | 'light') => {
-    if (typeof document !== 'undefined') {
-      document.documentElement.setAttribute('data-theme', theme);
-    }
+    applyThemeToDocument(theme);
     try {
       localStorage.setItem('carule-theme', theme);
     } catch {}

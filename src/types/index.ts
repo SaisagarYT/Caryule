@@ -13,16 +13,9 @@ export interface Tab {
   hibernatedDuration?: string;
 }
 
-export type IslandStatus = 'idle' | 'thinking' | 'acting' | 'navigating' | 'completed' | 'error';
-
-export interface DynamicIslandState {
-  status: IslandStatus;
-  message: string;
-  details?: string;
-  isExpanded: boolean;
-}
-
 export type AgentModel = 'fast' | 'in-depth' | 'magic' | 'holistic';
+
+export type SearchEngineOption = 'google' | 'duckduckgo' | 'bing';
 
 export interface BrowserStoreState {
   // Navigation Pages
@@ -31,9 +24,6 @@ export interface BrowserStoreState {
   // Tabs
   tabs: Tab[];
   activeTabId: string;
-
-  // Dynamic Island
-  island: DynamicIslandState;
 
   // Omnibar
   isOmnibarOpen: boolean;
@@ -45,8 +35,9 @@ export interface BrowserStoreState {
   // AI Chat Sidebar Drawer
   isAIChatSidebarOpen: boolean;
 
-  // Agent Settings
+  // Agent & Search Settings
   selectedModel: AgentModel;
+  searchEngine: SearchEngineOption;
 
   // Theme
   theme: 'dark' | 'light';
@@ -63,20 +54,16 @@ export interface BrowserStoreState {
   goForward: () => void;
   reload: () => void;
   goHome: () => void;
-  setIslandState: (updates: Partial<DynamicIslandState>) => void;
   toggleSidebar: () => void;
   setSidebarCollapsed: (collapsed: boolean) => void;
   toggleAIChatSidebar: () => void;
   setAIChatSidebarOpen: (open: boolean) => void;
   setSelectedModel: (model: AgentModel) => void;
+  setSearchEngine: (engine: SearchEngineOption) => void;
   toggleTheme: () => void;
   setTheme: (theme: 'dark' | 'light') => void;
   toggleOmnibar: (open?: boolean) => void;
   setOmnibarQuery: (query: string) => void;
-}
-
-export interface DynamicIslandProps {
-  className?: string;
 }
 
 export interface SidebarProps {

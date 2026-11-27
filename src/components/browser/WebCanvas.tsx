@@ -6,7 +6,7 @@ interface WebCanvasProps {
 
 export const WebCanvas: React.FC<WebCanvasProps> = ({ url }) => {
   return (
-    <div className="w-full h-full relative bg-white">
+    <div className="w-full h-full relative bg-[var(--canvas-bg)]">
       <iframe
         src={url}
         className="w-full h-full border-none"

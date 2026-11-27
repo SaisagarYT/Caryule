@@ -9,7 +9,6 @@ import {
   Lightbulb,
   Search,
   ChevronRight,
-  CornerUpLeft,
   Copy,
   ThumbsUp,
   ThumbsDown,
@@ -24,6 +23,8 @@ import {
   Plus,
   Mic,
   Square,
+  Pause,
+  Play,
   Cpu,
   Bot,
   Zap,
@@ -60,6 +61,7 @@ interface ChatMessage {
 interface ModelOption {
   value: AgentModel;
   name: string;
+  shortLabel: string;
   badge: string;
   badgeColor: string;
   description: string;
@@ -70,6 +72,7 @@ const MODEL_OPTIONS: ModelOption[] = [
   {
     value: 'magic',
     name: 'Auto (Magic)',
+    shortLabel: 'Auto',
     badge: 'Default',
     badgeColor: 'badge-neutral',
     description: 'Dynamic intelligence, auto-selects optimal model',
@@ -78,6 +81,7 @@ const MODEL_OPTIONS: ModelOption[] = [
   {
     value: 'in-depth',
     name: 'Claude 3.5 Sonnet',
+    shortLabel: 'Sonnet 3.5',
     badge: 'Reasoning',
     badgeColor: 'badge-violet',
     description: 'Advanced deep research, web analysis & synthesis',
@@ -86,6 +90,7 @@ const MODEL_OPTIONS: ModelOption[] = [
   {
     value: 'holistic',
     name: 'GPT-4o Omniscient',
+    shortLabel: 'GPT-4o',
     badge: 'Multimodal',
     badgeColor: 'badge-sky',
     description: 'Full workspace context, speed & vision reasoning',
@@ -94,12 +99,19 @@ const MODEL_OPTIONS: ModelOption[] = [
   {
     value: 'fast',
     name: 'Claude 3.5 Haiku',
+    shortLabel: 'Haiku 3.5',
     badge: 'Ultra Fast',
     badgeColor: 'badge-amber',
     description: 'Instant responses, lightweight page summaries',
     icon: Zap,
   },
 ];
+
+interface ChatSessionRecord {
+  id: string;
+  title: string;
+  messages: ChatMessage[];
+}
 
 // Stylized bot state animation icon matching reference prompt diagram with subtle ambient aura
 const BotStateIcon: React.FC<{ isRunning: boolean; isPaused: boolean }> = ({ isRunning }) => {
@@ -137,7 +149,7 @@ const BotStateIcon: React.FC<{ isRunning: boolean; isPaused: boolean }> = ({ isR
 };
 
 export const AIChatSidebar: React.FC = () => {
-  const { tabs, activeTabId, toggleAIChatSidebar, selectedModel, setSelectedModel } = useBrowserStore();
+  const { tabs, activeTabId, toggleAIChatSidebar, setActivePage, selectedModel, setSelectedModel } = useBrowserStore();
   const activeTab = tabs.find((t) => t.id === activeTabId) || tabs[0];
 
   const [input, setInput] = useState('');
@@ -150,6 +162,9 @@ export const AIChatSidebar: React.FC = () => {
     return activeTab?.title && activeTab.title !== 'New Tab' ? activeTab.title : 'Active Tab';
   });
   const [showContextPicker, setShowContextPicker] = useState(false);
+  const [showSessionsMenu, setShowSessionsMenu] = useState(false);
+  const [sessions, setSessions] = useState<ChatSessionRecord[]>([]);
+  const [activeSessionId, setActiveSessionId] = useState<string>(() => `session-${Date.now()}`);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [expandedThoughtId, setExpandedThoughtId] = useState<string | null>(null);
   const [expandedResultsId, setExpandedResultsId] = useState<string | null>(null);
@@ -162,7 +177,16 @@ export const AIChatSidebar: React.FC = () => {
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
-  const runTimeoutRef = useRef<NodeJS.Timeout | null>(null);
+  const contextPickerRef = useRef<HTMLDivElement>(null);
+  const sessionsMenuRef = useRef<HTMLDivElement>(null);
+  const runTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const pendingRunRef = useRef<{
+    query: string;
+    context: string;
+    startTime: number;
+    sources: SourceItem[];
+    isEditMode: boolean;
+  } | null>(null);
   const recognitionRef = useRef<any>(null);
 
   // Auto-scroll on new messages
@@ -181,6 +205,45 @@ export const AIChatSidebar: React.FC = () => {
       setContextName(activeTab.title);
     }
   }, [activeTab?.title, isCustomContext]);
+
+  // Close context picker & sessions dropdown on outside click or Escape
+  useEffect(() => {
+    if (!showContextPicker && !showSessionsMenu) return;
+
+    const handleOutsideClick = (e: MouseEvent) => {
+      const target = e.target as HTMLElement;
+      if (
+        showContextPicker &&
+        contextPickerRef.current &&
+        !contextPickerRef.current.contains(target) &&
+        !target.closest('.prompt-context-row')
+      ) {
+        setShowContextPicker(false);
+      }
+      if (
+        showSessionsMenu &&
+        sessionsMenuRef.current &&
+        !sessionsMenuRef.current.contains(target) &&
+        !target.closest('.clean-chat-title-btn')
+      ) {
+        setShowSessionsMenu(false);
+      }
+    };
+
+    const handleEscape = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setShowContextPicker(false);
+        setShowSessionsMenu(false);
+      }
+    };
+
+    document.addEventListener('mousedown', handleOutsideClick);
+    document.addEventListener('keydown', handleEscape);
+    return () => {
+      document.removeEventListener('mousedown', handleOutsideClick);
+      document.removeEventListener('keydown', handleEscape);
+    };
+  }, [showContextPicker, showSessionsMenu]);
 
   // Clean up timer on unmount
   useEffect(() => {
@@ -213,11 +276,87 @@ export const AIChatSidebar: React.FC = () => {
       : activeTab.title
     : activeDomain || 'New Tab';
 
+  const completeAssistantTurn = (run: NonNullable<typeof pendingRunRef.current>) => {
+    const { query, context: ctx, startTime, sources: realSources, isEditMode } = run;
+    const elapsed = Math.max(1, Math.round((performance.now() - startTime) / 1000));
+    const isEmailQuery = /email|draft|inbox|reply|mail/i.test(query);
+    const isSummaryQuery = /summar|overview|digest|recap|tldr/i.test(query);
+
+    let introText = '';
+    let sections: MessageSection[] = [];
+
+    if (isEditMode) {
+      introText = `Contextual edit plan prepared for ${ctx}:`;
+      sections = [
+        {
+          title: '1. Targeted element & copy adjustments',
+          bullets: [
+            `Evaluated "${query}" for contextual modifications on ${ctx}.`,
+            'Prepared structured revision suggestions ready to apply to your target section.',
+          ],
+        },
+      ];
+    } else if (isEmailQuery) {
+      introText = `Here's a synthesized overview of relevant communications and drafts based on "${query}":`;
+      sections = [
+        {
+          title: '1. Pending correspondence & follow-up queue',
+          bullets: [
+            `Context analyzed from ${ctx} with prioritized reply drafts.`,
+            'Outlined clear, courteous acknowledgments aligned with your current project tone and milestones.',
+            'Flagged high-priority action items ready for your one-click review and dispatch.',
+          ],
+        },
+      ];
+    } else if (isSummaryQuery) {
+      introText = `Here is a structured executive summary of the content in ${ctx}:`;
+      sections = [
+        {
+          title: '1. Core takeaways & key findings',
+          bullets: [
+            `Primary topic: Identified central arguments and data points from ${ctx}.`,
+            'Key takeaways organized for fast scanning and immediate reference.',
+            'Strategic next steps prepared based on current browsing objectives.',
+          ],
+        },
+      ];
+    } else {
+      introText = `Here is what I gathered regarding "${query}":`;
+      sections = [
+        {
+          title: `1. Analysis & actionable insights`,
+          bullets: [
+            `Evaluated "${query}" against ${ctx} and ${tabs.length} open tab(s).`,
+            'Synthesized relevant context and extracted key recommendations for your workflow.',
+          ],
+        },
+      ];
+    }
+
+    const assistantMsg: ChatMessage = {
+      id: `assistant-${Date.now()}`,
+      role: 'assistant',
+      thoughtTime: `Thought for ${elapsed} second${elapsed === 1 ? '' : 's'}`,
+      thoughtDetails: `Scanned active context "${ctx}", parsed query intent "${query}"${isEditMode ? ' (edit mode)' : ''}, and cross-referenced with ${realSources.length} workspace source(s).`,
+      sources: realSources,
+      text: introText,
+      sections,
+      timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+    };
+
+    pendingRunRef.current = null;
+    setMessages((prev) => [...prev, assistantMsg]);
+    setIsTyping(false);
+    setAgentStatus('idle');
+    setActiveRunningPrompt('');
+  };
+
   // Dynamic intelligent response generation based on actual query & active tab
   const handleSend = (textOverride?: string, customContextOverride?: string) => {
     const query = (textOverride || input).trim();
     if (!query) return;
 
+    const effectiveContext = customContextOverride || contextName || activeTab?.title || 'Active Tab';
     if (customContextOverride) {
       setContextName(customContextOverride);
       setIsCustomContext(true);
@@ -267,73 +406,24 @@ export const AIChatSidebar: React.FC = () => {
     if (realSources.length === 0) {
       realSources.push({
         id: 'workspace-ctx',
-        title: activeTab?.title || contextName || 'Active Session',
+        title: activeTab?.title || effectiveContext || 'Active Session',
         domain: 'carule',
       });
     }
 
+    const runPayload = {
+      query,
+      context: effectiveContext,
+      startTime,
+      sources: realSources,
+      isEditMode: isSelectingElement,
+    };
+    pendingRunRef.current = runPayload;
+
     if (runTimeoutRef.current) clearTimeout(runTimeoutRef.current);
 
     runTimeoutRef.current = setTimeout(() => {
-      const elapsed = Math.max(1, Math.round((performance.now() - startTime) / 1000));
-      const isEmailQuery = /email|draft|inbox|reply|mail/i.test(query);
-      const isSummaryQuery = /summar|overview|digest|recap|tldr/i.test(query);
-
-      let introText = '';
-      let sections: MessageSection[] = [];
-
-      if (isEmailQuery) {
-        introText = `Here's a synthesized overview of relevant communications and drafts based on "${query}":`;
-        sections = [
-          {
-            title: '1. Pending correspondence & follow-up queue',
-            bullets: [
-              `Context analyzed from ${contextName || activeTab?.title || 'active workspace'} with prioritized reply drafts.`,
-              'Outlined clear, courteous acknowledgments aligned with your current project tone and milestones.',
-              'Flagged high-priority action items ready for your one-click review and dispatch.',
-            ],
-          },
-        ];
-      } else if (isSummaryQuery) {
-        introText = `Here is a structured executive summary of the content in ${contextName || activeTab?.title || 'your active view'}:`;
-        sections = [
-          {
-            title: '1. Core takeaways & key findings',
-            bullets: [
-              `Primary topic: Identified central arguments and data points from ${contextName || activeDomain || 'the current context'}.`,
-              'Key takeaways organized for fast scanning and immediate reference.',
-              'Strategic next steps prepared based on current browsing objectives.',
-            ],
-          },
-        ];
-      } else {
-        introText = `Here is what I gathered regarding "${query}":`;
-        sections = [
-          {
-            title: `1. Analysis & actionable insights`,
-            bullets: [
-              `Evaluated "${query}" against ${contextName || activeTab?.title || 'active workspace'} and ${tabs.length} open tab(s).`,
-              'Synthesized relevant context and extracted key recommendations for your workflow.',
-            ],
-          },
-        ];
-      }
-
-      const assistantMsg: ChatMessage = {
-        id: `assistant-${Date.now()}`,
-        role: 'assistant',
-        thoughtTime: `Thought for ${elapsed} second${elapsed === 1 ? '' : 's'}`,
-        thoughtDetails: `Scanned active context "${contextName}", parsed query intent "${query}", and cross-referenced with ${realSources.length} workspace source(s).`,
-        sources: realSources,
-        text: introText,
-        sections,
-        timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-      };
-
-      setMessages((prev) => [...prev, assistantMsg]);
-      setIsTyping(false);
-      setAgentStatus('idle');
-      setActiveRunningPrompt('');
+      completeAssistantTurn(runPayload);
     }, 1200);
   };
 
@@ -343,6 +433,7 @@ export const AIChatSidebar: React.FC = () => {
       clearTimeout(runTimeoutRef.current);
       runTimeoutRef.current = null;
     }
+    pendingRunRef.current = null;
     setIsTyping(false);
     setAgentStatus('idle');
     setActiveRunningPrompt('');
@@ -359,11 +450,16 @@ export const AIChatSidebar: React.FC = () => {
     } else if (agentStatus === 'paused') {
       setAgentStatus('running');
       setIsTyping(true);
+      const pending = pendingRunRef.current;
       runTimeoutRef.current = setTimeout(() => {
-        setIsTyping(false);
-        setAgentStatus('idle');
-        setActiveRunningPrompt('');
-      }, 1000);
+        if (pending) {
+          completeAssistantTurn(pending);
+        } else {
+          setIsTyping(false);
+          setAgentStatus('idle');
+          setActiveRunningPrompt('');
+        }
+      }, 900);
     }
   };
 
@@ -448,18 +544,39 @@ export const AIChatSidebar: React.FC = () => {
     }));
   };
 
+  const saveCurrentSessionSnapshot = (msgs: ChatMessage[]) => {
+    if (msgs.length === 0) return;
+    const firstUser = msgs.find((m) => m.role === 'user')?.text || 'Conversation';
+    const title = firstUser.length > 28 ? `${firstUser.slice(0, 26)}...` : firstUser;
+    setSessions((prev) => {
+      const filtered = prev.filter((s) => s.id !== activeSessionId);
+      return [{ id: activeSessionId, title, messages: msgs }, ...filtered].slice(0, 12);
+    });
+  };
+
   const handleNewChat = () => {
+    saveCurrentSessionSnapshot(messages);
     handleStop();
+    setActiveSessionId(`session-${Date.now()}`);
     setMessages([]);
     setInput('');
     setActiveRunningPrompt('');
     setAttachedFiles([]);
     setExpandedThoughtId(null);
     setExpandedResultsId(null);
+    setShowSessionsMenu(false);
     setAgentStatus('idle');
     setIsTyping(false);
     setIsCustomContext(false);
     setContextName(activeTab?.title && activeTab.title !== 'New Tab' ? activeTab.title : 'Active Tab');
+  };
+
+  const handleSelectSession = (session: ChatSessionRecord) => {
+    saveCurrentSessionSnapshot(messages);
+    handleStop();
+    setActiveSessionId(session.id);
+    setMessages(session.messages);
+    setShowSessionsMenu(false);
   };
 
   const handleFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -495,7 +612,7 @@ export const AIChatSidebar: React.FC = () => {
   ];
 
   const currentModelLabel =
-    MODEL_OPTIONS.find((m) => m.value === selectedModel)?.name.split(' ')[0] || 'Auto';
+    MODEL_OPTIONS.find((m) => m.value === selectedModel)?.shortLabel || 'Auto';
 
   // Highlight parameter tokens (e.g. "descending", "ascending") inside the prompt matching the reference design
   const renderHighlightedPrompt = (text: string) => {
@@ -515,11 +632,14 @@ export const AIChatSidebar: React.FC = () => {
     });
   };
 
+  const activeSessionTitle =
+    messages.find((m) => m.role === 'user')?.text?.slice(0, 22) || 'New AI Chat';
+
   return (
     <motion.aside
       className="ai-chat-sidebar-wrapper"
       initial={{ width: 0, opacity: 0 }}
-      animate={{ width: 390, opacity: 1 }}
+      animate={{ width: 'auto', opacity: 1 }}
       exit={{ width: 0, opacity: 0 }}
       transition={{ type: 'spring', stiffness: 320, damping: 30 }}
       aria-label="Agentic Chat Drawer"
@@ -531,17 +651,68 @@ export const AIChatSidebar: React.FC = () => {
         exit={{ x: 60, opacity: 0 }}
         transition={{ type: 'spring', stiffness: 320, damping: 30 }}
       >
-        {/* 1. Header Bar: New AI Chat dropdown + Right Actions */}
+        {/* 1. Header Bar: Session Switcher dropdown + Right Actions */}
         <div className="clean-chat-header">
-          <button
-            type="button"
-            className="clean-chat-title-btn"
-            title="Chat Sessions"
-            aria-label="Chat Sessions"
-          >
-            <span className="clean-title-text">New AI Chat</span>
-            <ChevronDown size={12} strokeWidth={2.4} className="clean-chevron-down" />
-          </button>
+          <div className="clean-header-session-wrap">
+            <button
+              type="button"
+              className="clean-chat-title-btn"
+              onClick={() => setShowSessionsMenu((prev) => !prev)}
+              aria-expanded={showSessionsMenu}
+              aria-haspopup="menu"
+              title="Switch chat session"
+              aria-label="Chat Sessions"
+            >
+              <span className="clean-title-text">{activeSessionTitle}</span>
+              <ChevronDown size={12} strokeWidth={2.4} className="clean-chevron-down" />
+            </button>
+
+            <AnimatePresence>
+              {showSessionsMenu && (
+                <motion.div
+                  ref={sessionsMenuRef}
+                  className="clean-sessions-dropdown"
+                  role="menu"
+                  initial={{ opacity: 0, y: -4, scale: 0.98 }}
+                  animate={{ opacity: 1, y: 0, scale: 1 }}
+                  exit={{ opacity: 0, y: -4, scale: 0.98 }}
+                  transition={{ duration: 0.14 }}
+                >
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className="clean-session-item is-active"
+                    onClick={() => setShowSessionsMenu(false)}
+                  >
+                    <span className="clean-session-item-title">{activeSessionTitle}</span>
+                    <span className="clean-session-item-count">{messages.length} msgs</span>
+                  </button>
+                  {sessions
+                    .filter((s) => s.id !== activeSessionId)
+                    .map((s) => (
+                      <button
+                        key={s.id}
+                        type="button"
+                        role="menuitem"
+                        className="clean-session-item"
+                        onClick={() => handleSelectSession(s)}
+                      >
+                        <span className="clean-session-item-title">{s.title}</span>
+                        <span className="clean-session-item-count">{s.messages.length} msgs</span>
+                      </button>
+                    ))}
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className="clean-session-item"
+                    onClick={handleNewChat}
+                  >
+                    <span className="clean-session-item-title">+ Start new session</span>
+                  </button>
+                </motion.div>
+              )}
+            </AnimatePresence>
+          </div>
 
           <div className="clean-header-actions">
             <button
@@ -557,8 +728,9 @@ export const AIChatSidebar: React.FC = () => {
             <button
               type="button"
               className="clean-header-icon-btn"
-              title="Split View"
-              aria-label="Split View"
+              onClick={() => setActivePage('multi-browser')}
+              title="Open Split View"
+              aria-label="Open Split View"
             >
               <Columns2 size={14} strokeWidth={1.8} />
             </button>
@@ -581,7 +753,7 @@ export const AIChatSidebar: React.FC = () => {
           {messages.length === 0 && (
             <div className="clean-empty-state">
               <div className="clean-empty-icon-wrap">
-                <Sparkles size={18} className="text-zinc-600" />
+                <Sparkles size={18} className="text-[var(--text-2)]" />
               </div>
               <h2 className="clean-empty-title">What would you like to explore?</h2>
               <p className="clean-empty-subtitle">
@@ -624,104 +796,109 @@ export const AIChatSidebar: React.FC = () => {
 
             return (
               <div key={m.id} className="clean-assistant-block">
-                {/* Thought Accordion Row */}
-                {m.thoughtTime && (
-                  <div className="clean-meta-accordion-wrap">
-                    <button
-                      type="button"
-                      className="clean-thought-row"
-                      onClick={() => setExpandedThoughtId(isThoughtOpen ? null : m.id)}
-                    >
-                      <Lightbulb size={13} strokeWidth={1.8} className="clean-meta-icon" />
-                      <span className="clean-meta-label">{m.thoughtTime}</span>
-                      <ChevronRight
-                        size={11}
-                        strokeWidth={2.2}
-                        className={`clean-meta-arrow ${isThoughtOpen ? 'is-open' : ''}`}
-                      />
-                    </button>
-
-                    <AnimatePresence>
-                      {isThoughtOpen && m.thoughtDetails && (
-                        <motion.div
-                          className="clean-thought-details"
-                          initial={{ height: 0, opacity: 0 }}
-                          animate={{ height: 'auto', opacity: 1 }}
-                          exit={{ height: 0, opacity: 0 }}
-                          transition={{ duration: 0.18 }}
+                {/* Header Meta Bar: Clean Horizontal Row for Thoughts & Sources */}
+                {(m.thoughtTime || sources.length > 0) && (
+                  <div className="clean-meta-header-row">
+                    {/* Thought Accordion */}
+                    {m.thoughtTime && (
+                      <div className="clean-meta-accordion-wrap">
+                        <button
+                          type="button"
+                          className="clean-thought-row"
+                          onClick={() => setExpandedThoughtId(isThoughtOpen ? null : m.id)}
                         >
-                          <p>{m.thoughtDetails}</p>
-                        </motion.div>
-                      )}
-                    </AnimatePresence>
-                  </div>
-                )}
+                          <Lightbulb size={13} strokeWidth={1.8} className="clean-meta-icon" />
+                          <span className="clean-meta-label">{m.thoughtTime}</span>
+                          <ChevronRight
+                            size={11}
+                            strokeWidth={2.2}
+                            className={`clean-meta-arrow ${isThoughtOpen ? 'is-open' : ''}`}
+                          />
+                        </button>
 
-                {/* Results / Sources Accordion Row */}
-                {sources.length > 0 && (
-                  <div className="clean-meta-accordion-wrap">
-                    <button
-                      type="button"
-                      className="clean-results-row"
-                      onClick={() => setExpandedResultsId(isResultsOpen ? null : m.id)}
-                    >
-                      <Search size={13} strokeWidth={1.8} className="clean-meta-icon" />
-                      <span className="clean-meta-label">{sources.length} results</span>
-
-                      {/* Dynamic Source Badges from real tabs/sources */}
-                      <div className="clean-source-badges">
-                        {sources.slice(0, 2).map((s, idx) => (
-                          <span
-                            key={s.id || idx}
-                            className={`clean-badge-source-chip ${idx > 0 ? 'is-stacked' : ''}`}
-                            title={s.title}
-                          >
-                            {s.favicon ? (
-                              <img src={s.favicon} alt="" className="clean-badge-img" />
-                            ) : (
-                              <Globe size={9} className="text-zinc-500" />
-                            )}
-                          </span>
-                        ))}
-                        {sources.length > 2 && (
-                          <span className="clean-badge-count-pill" title={`${sources.length} sources total`}>
-                            <span className="clean-badge-count-text">+{sources.length - 2}</span>
-                          </span>
-                        )}
+                        <AnimatePresence>
+                          {isThoughtOpen && m.thoughtDetails && (
+                            <motion.div
+                              className="clean-thought-details"
+                              initial={{ height: 0, opacity: 0 }}
+                              animate={{ height: 'auto', opacity: 1 }}
+                              exit={{ height: 0, opacity: 0 }}
+                              transition={{ duration: 0.18 }}
+                            >
+                              <p>{m.thoughtDetails}</p>
+                            </motion.div>
+                          )}
+                        </AnimatePresence>
                       </div>
+                    )}
 
-                      <ChevronRight
-                        size={11}
-                        strokeWidth={2.2}
-                        className={`clean-meta-arrow ${isResultsOpen ? 'is-open' : ''}`}
-                      />
-                    </button>
-
-                    <AnimatePresence>
-                      {isResultsOpen && (
-                        <motion.div
-                          className="clean-results-details"
-                          initial={{ height: 0, opacity: 0 }}
-                          animate={{ height: 'auto', opacity: 1 }}
-                          exit={{ height: 0, opacity: 0 }}
-                          transition={{ duration: 0.18 }}
+                    {/* Results / Sources Accordion */}
+                    {sources.length > 0 && (
+                      <div className="clean-meta-accordion-wrap">
+                        <button
+                          type="button"
+                          className="clean-results-row"
+                          onClick={() => setExpandedResultsId(isResultsOpen ? null : m.id)}
                         >
-                          {sources.map((s) => (
-                            <div key={s.id} className="clean-result-item" title={s.url || s.title}>
-                              <div className="clean-result-item-left">
+                          <Search size={13} strokeWidth={1.8} className="clean-meta-icon" />
+                          <span className="clean-meta-label">{sources.length} sources</span>
+
+                          {/* Dynamic Source Badges */}
+                          <div className="clean-source-badges">
+                            {sources.slice(0, 2).map((s, idx) => (
+                              <span
+                                key={s.id || idx}
+                                className={`clean-badge-source-chip ${idx > 0 ? 'is-stacked' : ''}`}
+                                title={s.title}
+                              >
                                 {s.favicon ? (
-                                  <img src={s.favicon} alt="" className="clean-result-favicon" />
+                                  <img src={s.favicon} alt="" className="clean-badge-img" />
                                 ) : (
-                                  <Globe size={11} className="text-zinc-400 shrink-0" />
+                                  <Globe size={9} className="text-[var(--text-3)]" />
                                 )}
-                                <span className="clean-result-title">{s.title}</span>
-                              </div>
-                              <span className="clean-result-domain">{s.domain}</span>
-                            </div>
-                          ))}
-                        </motion.div>
-                      )}
-                    </AnimatePresence>
+                              </span>
+                            ))}
+                            {sources.length > 2 && (
+                              <span className="clean-badge-count-pill" title={`${sources.length} sources total`}>
+                                <span className="clean-badge-count-text">+{sources.length - 2}</span>
+                              </span>
+                            )}
+                          </div>
+
+                          <ChevronRight
+                            size={11}
+                            strokeWidth={2.2}
+                            className={`clean-meta-arrow ${isResultsOpen ? 'is-open' : ''}`}
+                          />
+                        </button>
+
+                        <AnimatePresence>
+                          {isResultsOpen && (
+                            <motion.div
+                              className="clean-results-details"
+                              initial={{ height: 0, opacity: 0 }}
+                              animate={{ height: 'auto', opacity: 1 }}
+                              exit={{ height: 0, opacity: 0 }}
+                              transition={{ duration: 0.18 }}
+                            >
+                              {sources.map((s) => (
+                                <div key={s.id} className="clean-result-item" title={s.url || s.title}>
+                                  <div className="clean-result-item-left">
+                                    {s.favicon ? (
+                                      <img src={s.favicon} alt="" className="clean-result-favicon" />
+                                    ) : (
+                                      <Globe size={11} className="text-[var(--text-3)] shrink-0" />
+                                    )}
+                                    <span className="clean-result-title">{s.title}</span>
+                                  </div>
+                                  <span className="clean-result-domain">{s.domain}</span>
+                                </div>
+                              ))}
+                            </motion.div>
+                          )}
+                        </AnimatePresence>
+                      </div>
+                    )}
                   </div>
                 )}
 
@@ -750,26 +927,6 @@ export const AIChatSidebar: React.FC = () => {
                 <div className="clean-action-bar">
                   <button
                     type="button"
-                    className="clean-insert-btn"
-                    onClick={() => {
-                      const fullText = [
-                        m.text,
-                        ...(m.sections || []).map(
-                          (s) => `${s.title}\n${(s.bullets || []).map((b) => `- ${b}`).join('\n')}`
-                        ),
-                      ]
-                        .filter(Boolean)
-                        .join('\n\n');
-                      handleCopy(m.id, fullText);
-                    }}
-                    title="Insert to document or draft"
-                  >
-                    <CornerUpLeft size={11} strokeWidth={2} />
-                    <span>Insert</span>
-                  </button>
-
-                  <button
-                    type="button"
                     className="clean-action-icon-btn"
                     onClick={() => {
                       const fullText = [
@@ -782,9 +939,10 @@ export const AIChatSidebar: React.FC = () => {
                         .join('\n\n');
                       handleCopy(m.id, fullText);
                     }}
-                    title={isCopied ? 'Copied!' : 'Copy to clipboard'}
+                    title={isCopied ? 'Copied!' : 'Copy response'}
+                    aria-label={isCopied ? 'Copied' : 'Copy response'}
                   >
-                    {isCopied ? <Check size={12} className="text-zinc-200" /> : <Copy size={12} strokeWidth={1.8} />}
+                    {isCopied ? <Check size={12} className="text-[var(--text)]" /> : <Copy size={12} strokeWidth={1.8} />}
                   </button>
 
                   {/* Thumbs Up with Floating "Share feedback" Tooltip */}
@@ -846,7 +1004,7 @@ export const AIChatSidebar: React.FC = () => {
           {isTyping && (
             <div className="clean-assistant-block">
               <div className="clean-thought-row">
-                <Lightbulb size={13} strokeWidth={1.8} className="clean-meta-icon animate-pulse" />
+                <Lightbulb size={13} strokeWidth={1.8} className="clean-meta-icon animate-pulse motion-reduce:animate-none" />
                 <span className="clean-meta-label">Thinking...</span>
               </div>
             </div>
@@ -892,12 +1050,12 @@ export const AIChatSidebar: React.FC = () => {
                   >
                     {agentStatus === 'running' ? (
                       <>
-                        <span className="prompt-pause-glyph">||</span>
+                        <Pause size={11} strokeWidth={2.2} />
                         <span>Pause</span>
                       </>
                     ) : (
                       <>
-                        <span className="prompt-resume-glyph">▶</span>
+                        <Play size={11} strokeWidth={2.2} />
                         <span>Resume</span>
                       </>
                     )}
@@ -917,9 +1075,9 @@ export const AIChatSidebar: React.FC = () => {
                   title={`Active context: ${contextName}`}
                 >
                   {contextName.toLowerCase().includes('competitor') || contextName.toLowerCase().includes('table') ? (
-                    <Table2 size={13} className="text-zinc-600 shrink-0" strokeWidth={1.8} />
+                    <Table2 size={13} className="text-[var(--text-2)] shrink-0" strokeWidth={1.8} />
                   ) : (
-                    <Globe size={13} className="text-zinc-600 shrink-0" strokeWidth={1.8} />
+                    <Globe size={13} className="text-[var(--text-2)] shrink-0" strokeWidth={1.8} />
                   )}
                   <span className="prompt-context-pill-text">{contextName}</span>
                 </button>
@@ -939,6 +1097,7 @@ export const AIChatSidebar: React.FC = () => {
               <AnimatePresence>
                 {showContextPicker && (
                   <motion.div
+                    ref={contextPickerRef}
                     className="prompt-context-dropdown"
                     initial={{ opacity: 0, y: -4, scale: 0.98 }}
                     animate={{ opacity: 1, y: 0, scale: 1 }}
@@ -955,7 +1114,7 @@ export const AIChatSidebar: React.FC = () => {
                         setShowContextPicker(false);
                       }}
                     >
-                      <Table2 size={13} className="text-zinc-400 shrink-0" />
+                      <Table2 size={13} className="text-[var(--text-2)] shrink-0" />
                       <span>Competitor Analysis (Page Elements)</span>
                     </button>
                     <button
@@ -967,7 +1126,7 @@ export const AIChatSidebar: React.FC = () => {
                         setShowContextPicker(false);
                       }}
                     >
-                      <Globe size={13} className="text-blue-500 shrink-0" />
+                      <Globe size={13} className="text-[var(--text)] shrink-0" />
                       <span>Active Tab: {activeTab?.title || 'New Tab'}</span>
                     </button>
                     {tabs
@@ -986,7 +1145,7 @@ export const AIChatSidebar: React.FC = () => {
                           {tab.favicon ? (
                             <img src={tab.favicon} alt="" className="w-3.5 h-3.5 rounded-sm shrink-0" />
                           ) : (
-                            <Globe size={13} className="text-zinc-400 shrink-0" />
+                            <Globe size={13} className="text-[var(--text-2)] shrink-0" />
                           )}
                           <span>{tab.title || tab.url || 'Tab'}</span>
                         </button>
@@ -1000,7 +1159,7 @@ export const AIChatSidebar: React.FC = () => {
                 <div className="prompt-attached-chips-row">
                   {attachedFiles.map((fname, fidx) => (
                     <span key={fidx} className="prompt-file-chip">
-                      <FileText size={11} className="text-zinc-500 shrink-0" />
+                      <FileText size={11} className="text-[var(--text-2)] shrink-0" />
                       <span className="prompt-file-chip-name">{fname}</span>
                       <button
                         type="button"
@@ -1028,7 +1187,11 @@ export const AIChatSidebar: React.FC = () => {
                     ref={textareaRef}
                     rows={2}
                     className="prompt-textarea"
-                    placeholder="Ask anything, investigate, or automate with AI..."
+                    placeholder={
+                      isSelectingElement
+                        ? 'Describe what to edit, transform, or extract from this page...'
+                        : 'Ask anything, investigate, or automate with AI...'
+                    }
                     value={input}
                     onChange={handleInputChange}
                     onKeyDown={handleKeyDown}
@@ -1061,13 +1224,17 @@ export const AIChatSidebar: React.FC = () => {
                     <span>Attach</span>
                   </button>
 
-                  {/* Select element for contextual edit Button matching reference diagram */}
+                  {/* Select element for contextual edit Button */}
                   <button
                     type="button"
                     className={`prompt-tool-pill-btn ${isSelectingElement ? 'is-active-tool' : ''}`}
-                    onClick={() => setIsSelectingElement((prev) => !prev)}
-                    title="Select element for contextual edit"
-                    aria-label="Select element for contextual edit"
+                    aria-pressed={isSelectingElement}
+                    onClick={() => {
+                      setIsSelectingElement((prev) => !prev);
+                      textareaRef.current?.focus();
+                    }}
+                    title="Toggle contextual page edit mode"
+                    aria-label="Toggle contextual page edit mode"
                   >
                     <Crosshair size={12.5} strokeWidth={1.9} />
                     <span>Edit</span>
@@ -1082,7 +1249,7 @@ export const AIChatSidebar: React.FC = () => {
                       className="prompt-tool-pill-btn prompt-model-select-trigger"
                       aria-label="Select Intelligence Model"
                     >
-                      <Sparkles size={12} className="text-zinc-400 shrink-0" />
+                      <Sparkles size={12} className="text-[var(--text-2)] shrink-0" />
                       <Select.Value>
                         <span>{currentModelLabel}</span>
                       </Select.Value>
@@ -1114,7 +1281,7 @@ export const AIChatSidebar: React.FC = () => {
                               >
                                 <div className="prompt-model-item-left">
                                   <div className="prompt-model-icon-box">
-                                    <Icon size={14} className="text-zinc-700" />
+                                    <Icon size={14} />
                                   </div>
                                   <div className="prompt-model-text-stack">
                                     <div className="prompt-model-name-row">
@@ -1130,7 +1297,7 @@ export const AIChatSidebar: React.FC = () => {
                                 </div>
 
                                 <Select.ItemIndicator className="prompt-model-indicator">
-                                  <Check size={13} className="text-zinc-200 stroke-[2.5]" />
+                                  <Check size={13} className="text-[var(--attention)] stroke-[2.5]" />
                                 </Select.ItemIndicator>
                               </Select.Item>
                             );

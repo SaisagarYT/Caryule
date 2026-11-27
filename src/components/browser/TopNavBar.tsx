@@ -77,7 +77,7 @@ export const TopNavBar: React.FC = () => {
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [goBack, goForward, reload]);
+  }, [goBack, goForward, reload, openTab]);
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -132,7 +132,7 @@ export const TopNavBar: React.FC = () => {
             <RotateCw
               size={13}
               strokeWidth={2.2}
-              className={isLoading ? 'animate-spin text-white' : ''}
+              className={isLoading ? 'animate-spin motion-reduce:animate-none text-[var(--text)]' : ''}
             />
           </button>
         </div>

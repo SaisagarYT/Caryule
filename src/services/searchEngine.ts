@@ -633,7 +633,14 @@ export const fetchSearchResults = async (query: string): Promise<SearchData> => 
 export const isSearchQueryUrl = (url: string): boolean => {
   if (!url) return false;
   if (url.startsWith('carule://search?q=')) return true;
-  if (url.includes('google.com/search?') || url.includes('google.com/search/')) return true;
+  if (
+    url.includes('google.com/search?') ||
+    url.includes('google.com/search/') ||
+    url.includes('duckduckgo.com/?q=') ||
+    url.includes('bing.com/search?')
+  ) {
+    return true;
+  }
   return false;
 };
 

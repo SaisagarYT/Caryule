@@ -7,16 +7,16 @@
   justify-content: center;
   padding: 24px;
   background-color: transparent;
-  user-select: none;
 }
 
-/* Brand Row: Logo Badge + Title */
+/* Brand Row: Geometric Carule Mark + Title */
 .zen-brand-row {
   display: flex;
   align-items: center;
   justify-content: center;
   gap: 16px;
   margin-bottom: 26px;
+  user-select: none;
 }
 
 .zen-brand-badge {
@@ -26,6 +26,10 @@
   border: 1px solid var(--chrome-border);
   border-radius: var(--r-card);
   box-shadow: var(--shadow-raised);
+  color: #f4f4f6;
+  display: flex;
+  align-items: center;
+  justify-content: center;
   flex-shrink: 0;
   transition: transform 0.2s ease, box-shadow 0.2s ease;
 }
@@ -35,23 +39,20 @@
   box-shadow: var(--shadow-flyout);
 }
 
+@media (prefers-reduced-motion: reduce) {
+  .zen-brand-badge:hover {
+    transform: none;
+  }
+}
+
 .zen-brand-title {
-  font-size: 44px;
+  font-size: clamp(2rem, 1.5rem + 2vw, 2.75rem);
   font-weight: 700;
   letter-spacing: -0.025em;
   color: var(--text);
   line-height: 1;
   margin: 0;
   font-family: var(--font-family);
-}
-
-.is-dark-canvas .zen-brand-title {
-  color: var(--text);
-}
-
-.is-dark-canvas .zen-brand-badge {
-  background-color: var(--surface-2);
-  border: 1px solid var(--chrome-border);
 }
 
 /* Zen Capsule Search & Address Bar */
@@ -65,13 +66,13 @@
 
 .zen-input-bar {
   width: 100%;
-  height: 48px;
+  min-block-size: 48px;
   background-color: var(--surface-2);
   border: 1px solid var(--chrome-border);
   border-radius: var(--r-circle);
   display: flex;
   align-items: center;
-  padding: 0 14px 0 18px;
+  padding: 4px 14px 4px 18px;
   gap: 12px;
   box-shadow: var(--composer-shadow);
   transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
@@ -82,6 +83,23 @@
   border-color: var(--line-strong);
   box-shadow: var(--shadow-flyout);
   transform: translateY(-1px);
+}
+
+.zen-input-bar:has(.zen-address-input:focus-visible) {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+@media (forced-colors: active) {
+  .zen-input-bar:has(.zen-address-input:focus-visible) {
+    outline-color: Highlight;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .zen-input-bar:focus-within {
+    transform: none;
+  }
 }
 
 .zen-input-bar.is-listening {
@@ -97,15 +115,18 @@
 
 .zen-address-input {
   flex: 1;
-  height: 100%;
+  min-block-size: 36px;
   background: transparent;
   border: none;
-  outline: none;
   color: var(--text);
-  font-size: 14.5px;
+  font-size: 0.90625rem;
   font-family: inherit;
   letter-spacing: -0.01em;
   caret-color: var(--text);
+}
+
+.zen-address-input:focus-visible {
+  outline: none;
 }
 
 .zen-address-input::placeholder {
@@ -113,7 +134,7 @@
   font-weight: 400;
 }
 
-/* Action Icons inside the Capsule (Mic & Camera) */
+/* Action Icons inside the Capsule (Mic & Lens) */
 .zen-input-actions {
   display: flex;
   align-items: center;
@@ -121,12 +142,11 @@
 }
 
 .zen-action-icon-btn {
-  width: 32px;
-  height: 32px;
+  min-inline-size: 32px;
+  min-block-size: 32px;
   border-radius: var(--r-circle);
   background: transparent;
   border: none;
-  outline: none;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -144,7 +164,12 @@
 
 .zen-action-icon-btn.listening {
   color: var(--danger);
-  animation: pulseMic 1.2s infinite ease-in-out;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .zen-action-icon-btn.listening {
+    animation: pulseMic 1.2s infinite ease-in-out;
+  }
 }
 
 @keyframes pulseMic {
@@ -153,26 +178,29 @@
   100% { transform: scale(1); opacity: 1; }
 }
 
-/* Buttons Row: Google Search & I'm Feeling Lucky */
+/* Action Buttons Row */
 .zen-buttons-row {
   display: flex;
   align-items: center;
   justify-content: center;
+  flex-wrap: wrap;
   gap: 12px;
-  margin-top: 22px;
+  margin-top: 20px;
 }
 
 .zen-search-btn {
-  height: 36px;
-  padding: 0 18px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-block-size: 36px;
+  padding: 6px 18px;
   background-color: var(--surface-2);
   color: var(--text-2);
   border: 1px solid var(--chrome-border);
   border-radius: var(--r-md);
-  font-size: 13.5px;
+  font-size: 0.84375rem;
   font-weight: 500;
   cursor: pointer;
-  outline: none;
   transition: all 0.15s cubic-bezier(0.16, 1, 0.3, 1);
   box-shadow: var(--shadow-raised);
 }
@@ -188,25 +216,14 @@
   transform: translateY(0);
 }
 
-.is-dark-canvas .zen-search-btn {
-  background-color: var(--surface-2);
-  color: var(--text-2);
-  border-color: var(--chrome-border);
-}
-
-.is-dark-canvas .zen-search-btn:hover {
-  background-color: var(--surface-3);
-  border-color: var(--line-strong);
-  color: var(--text);
-}
-
-/* Quick Shortcuts Row (6 items) */
+/* Quick Shortcuts Row (Cohesive Unified Squircle Tiles) */
 .zen-shortcuts-row {
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 28px;
-  margin-top: 36px;
+  flex-wrap: wrap;
+  gap: 24px;
+  margin-top: 34px;
 }
 
 .zen-shortcut-item {
@@ -217,7 +234,6 @@
   border: none;
   cursor: pointer;
   padding: 0;
-  outline: none;
   transition: transform 0.2s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
@@ -225,48 +241,55 @@
   transform: translateY(-3px);
 }
 
-.zen-shortcut-circle {
+.zen-shortcut-tile {
   width: 48px;
   height: 48px;
-  border-radius: 11px;
+  border-radius: 12px;
   display: flex;
   align-items: center;
   justify-content: center;
   box-shadow: var(--shadow-raised);
   border: 1px solid var(--chrome-border);
   background-color: var(--surface-2);
-  transition: transform 0.2s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.2s ease;
+  color: var(--text);
+  transition: transform 0.2s cubic-bezier(0.16, 1, 0.3, 1), background-color 0.15s ease, border-color 0.15s ease, box-shadow 0.2s ease;
   flex-shrink: 0;
 }
 
-.zen-shortcut-item:hover .zen-shortcut-circle {
+.zen-shortcut-item:hover .zen-shortcut-tile {
   transform: scale(1.06);
+  background-color: var(--surface-3);
+  border-color: var(--line-strong);
   box-shadow: var(--shadow-flyout);
 }
 
-.zen-shortcut-item:active .zen-shortcut-circle {
+.zen-shortcut-item:active .zen-shortcut-tile {
   transform: scale(0.96);
 }
 
 .zen-shortcut-label {
   margin-top: 9px;
-  font-size: 12px;
+  font-size: 0.75rem;
   font-weight: 500;
   color: var(--text-2);
   text-align: center;
-  white-space: nowrap;
+  max-width: 84px;
+  line-height: 1.3;
+  overflow-wrap: break-word;
   letter-spacing: -0.01em;
   transition: color 0.15s ease;
 }
 
+@media (prefers-reduced-motion: reduce) {
+  .zen-action-icon-btn:hover,
+  .zen-shortcut-item:hover,
+  .zen-shortcut-item:hover .zen-shortcut-tile,
+  .zen-shortcut-item:active .zen-shortcut-tile,
+  .zen-search-btn:hover {
+    transform: none;
+  }
+}
+
 .zen-shortcut-item:hover .zen-shortcut-label {
-  color: var(--text);
-}
-
-.is-dark-canvas .zen-shortcut-label {
-  color: var(--text-2);
-}
-
-.is-dark-canvas .zen-shortcut-item:hover .zen-shortcut-label {
   color: var(--text);
 }

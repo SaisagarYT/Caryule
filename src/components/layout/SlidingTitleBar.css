@@ -1,4 +1,4 @@
-/* Invisible Top Edge Trigger Zone */
+/* Invisible Top Edge Trigger Zone (no-drag fallback for non-Electron previews) */
 .sliding-titlebar-trigger-zone {
   position: fixed;
   top: 0;
@@ -8,7 +8,7 @@
   z-index: 9998;
   pointer-events: auto;
   background: transparent;
-  -webkit-app-region: no-drag !important;
+  -webkit-app-region: no-drag;
 }
 
 /* Sliding Top Titlebar across entire window */
@@ -26,8 +26,7 @@
   justify-content: space-between;
   z-index: 9999;
   user-select: none;
-  backdrop-filter: blur(8px);
-  -webkit-app-region: drag;
+  -webkit-app-region: no-drag;
 }
 
 /* Center / Left Drag Region */
@@ -38,11 +37,11 @@
   align-items: center;
   padding-left: 18px;
   -webkit-app-region: drag;
-  cursor: grab;
+  cursor: default;
 }
 
 .sliding-titlebar-app-name {
-  font-size: 11px;
+  font-size: 0.6875rem;
   font-weight: 600;
   letter-spacing: 0.08em;
   color: var(--text-3);
@@ -52,43 +51,59 @@
 
 /* Window Control Buttons Pod at Far-Right (— ▢ ✕) */
 .sliding-titlebar-controls {
+  position: relative;
+  z-index: 2;
   display: flex;
-  align-items: center;
+  align-items: stretch;
   height: 100%;
+  background-color: var(--titlebar-bg, var(--bg-rail));
   -webkit-app-region: no-drag !important;
   pointer-events: auto !important;
+  flex-shrink: 0;
 }
 
 .sliding-control-btn {
-  width: 44px;
+  width: 46px;
   height: 100%;
+  padding: 0;
+  margin: 0;
   display: flex;
   align-items: center;
   justify-content: center;
-  background: transparent;
+  background-color: transparent;
   border: none;
+  border-radius: 0;
   color: var(--text-2);
-  cursor: pointer !important;
+  cursor: pointer;
   -webkit-app-region: no-drag !important;
   pointer-events: auto !important;
-  transition: background-color 0.15s ease, color 0.15s ease;
+  transition: background-color 0.14s ease, color 0.14s ease;
+}
+
+.sliding-control-btn svg {
+  pointer-events: none;
+}
+
+.sliding-control-btn:focus-visible {
+  outline-offset: -3px;
 }
 
 .sliding-control-btn:hover {
-  background-color: var(--control-hover);
+  background-color: var(--surface-3);
   color: var(--text);
 }
 
 .sliding-control-btn:active {
-  background-color: var(--surface-3);
+  background-color: var(--line-strong);
 }
 
 /* Danger Red Hover on Close Button */
 .sliding-control-btn.btn-close:hover {
-  background-color: var(--danger);
-  color: var(--composer-on-orb);
+  background-color: #dc2626;
+  color: #ffffff;
 }
 
 .sliding-control-btn.btn-close:active {
-  background-color: color-mix(in srgb, var(--danger) 80%, black);
+  background-color: #b91c1c;
+  color: #ffffff;
 }

@@ -1,7 +1,8 @@
-import React, { useState } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
+import React from 'react';
+import { motion } from 'framer-motion';
 import { Globe, Columns2, MessageSquare, CircleUser } from 'lucide-react';
 import { useBrowserStore } from '../../store/useBrowserStore';
+import { CaruleMark } from '../common/CaruleMark';
 import type { SidebarProps, ActivePage } from '../../types';
 import './Sidebar.css';
 
@@ -14,7 +15,6 @@ const springTransition = {
 
 export const Sidebar: React.FC<SidebarProps> = ({ className = '' }) => {
   const { activePage, setActivePage } = useBrowserStore();
-  const [hoveredPage, setHoveredPage] = useState<ActivePage | null>(null);
 
   const mainNavItems: Array<{ id: ActivePage; label: string; icon: React.ReactNode }> = [
     {
@@ -36,7 +36,6 @@ export const Sidebar: React.FC<SidebarProps> = ({ className = '' }) => {
 
   const renderNavButton = (id: ActivePage, label: string, icon: React.ReactNode) => {
     const isActive = activePage === id;
-    const isHovered = hoveredPage === id;
 
     return (
       <button
@@ -44,8 +43,6 @@ export const Sidebar: React.FC<SidebarProps> = ({ className = '' }) => {
         type="button"
         className={`sidebar-icon-btn ${isActive ? 'is-active' : ''}`}
         onClick={() => setActivePage(id)}
-        onMouseEnter={() => setHoveredPage(id)}
-        onMouseLeave={() => setHoveredPage(null)}
         title={label}
         aria-label={label}
       >
@@ -65,20 +62,6 @@ export const Sidebar: React.FC<SidebarProps> = ({ className = '' }) => {
           </>
         )}
 
-        {/* Liquid Hover Indicator */}
-        <AnimatePresence>
-          {!isActive && isHovered && (
-            <motion.div
-              layoutId="sidebar-hover-pill"
-              className="sidebar-hover-pill"
-              initial={{ opacity: 0, scale: 0.95 }}
-              animate={{ opacity: 1, scale: 1 }}
-              exit={{ opacity: 0, scale: 0.95 }}
-              transition={{ duration: 0.15 }}
-            />
-          )}
-        </AnimatePresence>
-
         {/* Icon Layer */}
         <span className="sidebar-icon-wrapper">
           {icon}
@@ -91,16 +74,18 @@ export const Sidebar: React.FC<SidebarProps> = ({ className = '' }) => {
     <aside
       className={`sidebar ${className}`.trim()}
       aria-label="Sidebar Navigation"
-      onMouseLeave={() => setHoveredPage(null)}
     >
-      {/* Top Group: Logo Slot + 3 Main Pages */}
+      {/* Top Group: Carule Mark + 3 Main Pages */}
       <div className="sidebar-top-section">
-        {/* Top Logo Component: Blank pitch black placeholder */}
-        <div
+        <button
+          type="button"
           className="sidebar-logo-slot"
-          aria-label="Application Logo Placeholder"
-          title="Carule (Logo Placeholder)"
-        />
+          onClick={() => setActivePage('single-browser')}
+          aria-label="Carule Home"
+          title="Carule"
+        >
+          <CaruleMark size={20} />
+        </button>
 
         {/* 3 Main Pages */}
         <nav className="sidebar-nav-group" aria-label="Main Pages">

@@ -53,4 +53,11 @@ contextBridge.exposeInMainWorld('electronAPI', {
       ipcRenderer.removeListener('window:maximize-change', subscription);
     };
   },
+  onTopBarVisibility: (callback: (visible: boolean) => void) => {
+    const subscription = (_event: unknown, visible: boolean) => callback(visible);
+    ipcRenderer.on('window:top-bar-visibility', subscription);
+    return () => {
+      ipcRenderer.removeListener('window:top-bar-visibility', subscription);
+    };
+  },
 });

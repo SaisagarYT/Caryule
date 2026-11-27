@@ -1,204 +1,141 @@
 /* ==========================================================================
-   TopTabsBar - Signature Railway/Qovery-Style Curvy Angled Notch Tab
-   (Curvy top fillets, deeply rounded bottom borders, zero-gap attachment)
+   TopTabsBar - Unified Capsule Tab Strip (Matches Taste Code Surface System)
    ========================================================================== */
 
 .top-tabs-container {
   display: flex;
-  align-items: flex-start;
-  height: 38px;
+  align-items: center;
+  height: 100%;
   width: 100%;
   max-width: 100%;
+  padding: 4px 12px 2px 12px;
   pointer-events: auto;
   user-select: none;
-  z-index: 55;
-  margin-left: 0;
-  flex: 1 1 auto;
-  min-width: 0;
+  z-index: 60;
   position: relative;
-  overflow: hidden; /* Fully contain the island, preventing page blowout */
+  overflow: visible; /* Allow tab status popover to render cleanly below strip */
   -webkit-app-region: no-drag;
 }
 
-/* Dynamic Width-Hugging Island with Cross Angled Trailing Edge */
-.top-tabs-island {
-  display: inline-flex;
-  align-items: flex-start;
-  height: 38px;
-  background-color: var(--bg-rail);
-  position: relative;
-  padding-left: 0;
-  padding-right: 22px; /* Clearance for the cross slant cut */
-  clip-path: polygon(0 0, 100% 0, calc(100% - 15px) 100%, 0 100%);
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.25);
-  border-bottom: 1px solid var(--chrome-border);
-  z-index: 20;
+.top-tabs-cluster {
+  display: flex;
+  align-items: center;
+  gap: 6px;
   max-width: 100%;
   min-width: 0;
-  flex-shrink: 0;
-  pointer-events: auto;
+  height: 100%;
+  -webkit-app-region: no-drag;
+}
+
+.top-tabs-drag-spacer {
+  flex: 1 1 24px;
+  min-width: 24px;
+  height: 100%;
+  -webkit-app-region: drag;
+}
+
+:root[data-titlebar-open] .top-tabs-drag-spacer {
   -webkit-app-region: no-drag;
 }
 
 .top-tabs-strip {
   display: flex;
-  align-items: flex-start;
-  gap: 2px;
+  align-items: center;
+  gap: 4px;
   height: 100%;
   flex: 0 1 auto;
   min-width: 0;
-  position: relative;
   overflow-x: auto;
-  overflow-y: hidden;
-  scrollbar-width: none; /* Firefox */
-  -ms-overflow-style: none; /* IE/Edge */
-  padding-right: 4px;
+  overflow-y: visible;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+  padding: 4px 2px;
 }
 
 .top-tabs-strip::-webkit-scrollbar {
-  display: none; /* Chrome, Safari, Edge */
-}
-
-/* ==========================================================================
-   Active Notch Tab: Curvy at Top, Rounded at Bottom, Flush Attachment - Pure White
-   ========================================================================== */
-
-.railway-active-notch-tab {
-  display: flex;
-  align-items: flex-start;
-  margin: 0 -2px; /* Pull adjacent inactive tabs flush against the wing curves */
-  position: relative;
-  cursor: pointer;
-  outline: none;
-  z-index: 30;
-  flex-shrink: 0;
-  height: 38px;
-  margin-bottom: 0;
-  transition: transform 0.15s ease;
-  -webkit-app-region: no-drag;
-}
-
-/* Soft S-Curve Wing SVGs */
-.railway-wing-svg {
-  width: 16px;
-  height: 38px;
-  flex-shrink: 0;
-  display: block;
-  overflow: visible;
-}
-
-.railway-wing-left {
-  margin-right: -1px;
-}
-
-.railway-wing-right {
-  margin-left: -1px;
-}
-
-.railway-notch-fill {
-  fill: var(--canvas-bg); /* Active wings */
-}
-
-.railway-notch-stroke {
   display: none;
 }
 
-.railway-baseline-stroke {
-  stroke: var(--chrome-border);
-  stroke-width: 1px;
-}
-
-.is-dark-canvas .railway-baseline-stroke {
-  stroke: var(--chrome-border);
-}
-
-/* Central Body of the Notch */
-.railway-notch-body {
-  height: 38px;
-  background-color: var(--canvas-bg); /* Active body */
-  border-bottom: none;
-  box-shadow: none;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 0 6px;
-  min-width: 140px;
-  max-width: 260px;
-}
-
 /* ==========================================================================
-   Tab Glyphs & Badges (Clean, consistent monochrome / brand colors)
+   Individual Capsule Tab (Active vs Inactive)
    ========================================================================== */
 
-.railway-active-favicon-badge {
+.browser-tab-item {
   display: flex;
   align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
+  gap: 6px;
+  min-block-size: 30px;
+  padding: 2px 4px 2px 6px;
+  min-width: 112px;
+  max-width: 210px;
+  border-radius: var(--r-md, 8px);
+  border: 1px solid transparent;
+  background-color: transparent;
+  color: var(--text-2);
   cursor: pointer;
+  flex-shrink: 0;
+  user-select: none;
+  position: relative;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease;
+  -webkit-app-region: no-drag;
 }
 
-/* Hibernation Pill */
-.railway-hibernation-pill {
-  width: 18px;
-  height: 18px;
-  border-radius: 50%;
-  border: 1.5px solid var(--accent-purple);
-  background-color: color-mix(in srgb, var(--accent-purple) 22%, transparent);
-  color: var(--accent-purple);
-  box-shadow: 0 0 10px color-mix(in srgb, var(--accent-purple) 30%, transparent);
-  display: flex;
+.browser-tab-item.is-inactive:hover {
+  background-color: var(--control-hover);
+  border-color: var(--line);
+  color: var(--text);
+}
+
+.browser-tab-item.is-active {
+  background-color: var(--surface-2);
+  border-color: var(--chrome-border);
+  color: var(--text);
+  box-shadow: var(--shadow-raised);
+}
+
+/* Status / Favicon Button (WCAG >= 24x24 target) */
+.tab-status-btn {
+  width: 24px;
+  height: 24px;
+  min-width: 24px;
+  min-height: 24px;
+  border-radius: 6px;
+  border: none;
+  background: transparent;
+  display: inline-flex;
   align-items: center;
   justify-content: center;
   padding: 0;
   cursor: pointer;
-  outline: none;
   flex-shrink: 0;
-  position: relative;
-  transition: transform 0.15s ease;
+  transition: background-color 0.15s ease;
 }
 
-.railway-hibernation-pill:hover {
-  transform: scale(1.12);
+.tab-status-btn:hover {
+  background-color: var(--surface-3);
 }
 
-.railway-clock-icon {
-  color: var(--accent-purple);
-}
-
-.railway-z-glyph {
-  font-size: 7.5px;
-  font-weight: 800;
-  position: absolute;
-  top: -2px;
-  right: -2px;
-  color: var(--accent-purple);
-  line-height: 1;
-}
-
-/* Tab Favicon Container & Images */
 .tab-favicon-container {
-  width: 16px;
-  height: 16px;
-  display: flex;
+  width: 15px;
+  height: 15px;
+  display: inline-flex;
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
-  position: relative;
 }
 
 .tab-favicon-img {
-  width: 16px;
-  height: 16px;
+  width: 15px;
+  height: 15px;
   object-fit: contain;
   border-radius: 3px;
   display: block;
 }
 
 .tab-favicon-fallback {
-  width: 16px;
-  height: 16px;
-  display: flex;
+  width: 15px;
+  height: 15px;
+  display: inline-flex;
   align-items: center;
   justify-content: center;
 }
@@ -210,333 +147,187 @@
   background-color: var(--text-3);
 }
 
-.railway-active-notch-tab .tab-newtab-dot {
+.browser-tab-item.is-active .tab-newtab-dot {
   background-color: var(--text-2);
 }
 
-/* Squircle Glyphs */
-.railway-badge-squircle {
-  width: 14px;
-  height: 14px;
-  border-radius: 4px;
-  background-color: var(--attention);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.15);
-}
-
-.zen-squircle {
-  background-color: var(--surface-3);
-}
-
-.zen-squircle-dot {
-  width: 4px;
-  height: 4px;
-  border-radius: 50%;
-  background-color: var(--text);
-}
-
-/* Notch Tab Title */
-.railway-notch-title {
-  flex: 1;
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--text);
-  letter-spacing: -0.015em;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  user-select: none;
-}
-
-/* Close Button on Active Tab */
-.railway-notch-close {
+/* Hibernation Pill */
+.tab-hibernation-pill {
   width: 18px;
   height: 18px;
-  border-radius: 4px;
-  background: transparent;
-  border: none;
-  color: var(--text-3);
-  display: flex;
+  border-radius: 50%;
+  border: 1.5px solid var(--accent-purple);
+  background-color: color-mix(in srgb, var(--accent-purple) 18%, transparent);
+  color: var(--accent-purple);
+  display: inline-flex;
   align-items: center;
   justify-content: center;
-  cursor: pointer;
-  padding: 0;
-  outline: none;
-  opacity: 0.7;
-  transition: all 0.15s ease;
-}
-
-.railway-active-notch-tab:hover .railway-notch-close {
-  opacity: 1;
-}
-
-.railway-notch-close:hover {
-  background-color: var(--control-hover);
-  color: var(--text);
-}
-
-/* ==========================================================================
-   Floating Popover Card
-   ========================================================================== */
-
-.railway-status-popover {
-  position: absolute;
-  top: 42px;
-  left: 18px;
-  width: 260px;
-  background-color: var(--surface-2);
-  border: 1px solid var(--chrome-border);
-  border-radius: 14px;
-  box-shadow: var(--shadow-modal);
-  padding: 15px 18px;
-  z-index: 100;
-  animation: railway-pop 0.18s cubic-bezier(0.16, 1, 0.3, 1);
-  cursor: default;
-}
-
-@keyframes railway-pop {
-  from {
-    opacity: 0;
-    transform: translateY(4px) scale(0.97);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0) scale(1);
-  }
-}
-
-.railway-popover-text {
-  font-size: 13px;
-  line-height: 1.45;
-  color: var(--text-2);
-  margin: 0 0 12px 0;
-  font-family: var(--font-family);
-}
-
-.railway-popover-text strong {
-  font-weight: 600;
-  color: var(--text);
-}
-
-.railway-popover-actions {
-  display: flex;
-  align-items: center;
-}
-
-.railway-wake-link {
-  background: transparent;
-  border: none;
-  padding: 0;
-  font-size: 13.5px;
-  font-weight: 600;
-  color: var(--attention);
-  cursor: pointer;
-  outline: none;
-  text-decoration: none;
-  transition: color 0.15s ease;
-}
-
-.railway-wake-link:hover {
-  color: var(--text);
-  text-decoration: underline;
-}
-
-/* ==========================================================================
-   Inactive Tab: Aerodynamic Slanted Parallelograms (Mirrored \ and Forward /)
-   ========================================================================== */
-
-/* Tab Slot Wrapper: isolates layout animations so framer-motion does not erase CSS skewX */
-.railway-tab-slot {
-  display: flex;
-  align-items: center;
-  height: 100%;
-  flex-shrink: 0;
-  padding: 0 2px;
-}
-
-.railway-inactive-tab {
-  display: flex;
-  align-items: center;
-  height: 33px;
-  margin-top: 2.5px;
-  padding: 0 14px;
-  background-color: var(--surface-2);
-  border: 1px solid var(--chrome-border);
-  border-radius: 5px;
-  color: var(--text-2);
-  cursor: pointer;
-  box-shadow: var(--shadow-raised);
-  transition: background-color 0.15s ease, border-color 0.15s ease, transform 0.15s ease, box-shadow 0.15s ease;
-  min-width: 120px;
-  max-width: 175px;
-  user-select: none;
   position: relative;
-  flex-shrink: 0;
-  -webkit-app-region: no-drag;
 }
 
-/* Right Inactive Tabs: Forward slant / matching user's reference */
-.railway-inactive-tab.is-slant-right {
-  transform: skewX(-14deg);
-  transform-origin: center bottom;
+.tab-clock-icon {
+  color: var(--accent-purple);
 }
 
-.railway-inactive-tab.is-slant-right .tab-inner-content {
-  transform: skewX(14deg); /* Counter-skew so icons and text remain upright */
+.tab-z-glyph {
+  font-size: 8px;
+  font-weight: 800;
+  position: absolute;
+  top: -3px;
+  right: -3px;
+  color: var(--accent-purple);
+  line-height: 1;
 }
 
-/* Left Inactive Tabs: Mirrored slant \ */
-.railway-inactive-tab.is-slant-left {
-  transform: skewX(14deg);
-  transform-origin: center bottom;
-}
-
-.railway-inactive-tab.is-slant-left .tab-inner-content {
-  transform: skewX(-14deg); /* Counter-skew so icons and text remain upright */
-}
-
-/* Inner content container */
-.tab-inner-content {
+/* Tab Main Trigger Button */
+.browser-tab-main-btn {
+  flex: 1;
+  min-width: 0;
+  min-block-size: 24px;
   display: flex;
   align-items: center;
-  gap: 7px;
+  background: transparent;
+  border: none;
+  border-radius: 5px;
+  padding: 0 2px;
+  color: inherit;
+  cursor: pointer;
+  text-align: start;
+}
+
+.browser-tab-main-btn:focus-visible,
+.tab-status-btn:focus-visible,
+.browser-tab-close:focus-visible {
+  outline-offset: -1px;
+}
+
+/* Tab Title */
+.browser-tab-title {
   width: 100%;
-  pointer-events: auto;
-}
-
-/* Hover States */
-.railway-inactive-tab:hover {
-  background-color: var(--surface-3);
-  border-color: var(--line-strong);
-  color: var(--text);
-  box-shadow: var(--shadow-raised);
-}
-
-.railway-inactive-tab.is-slant-right:hover {
-  transform: skewX(-14deg) translateY(-0.5px);
-}
-
-.railway-inactive-tab.is-slant-left:hover {
-  transform: skewX(14deg) translateY(-0.5px);
-}
-
-.is-dark-canvas .railway-inactive-tab {
-  background-color: var(--surface-2);
-  border: 1px solid var(--chrome-border);
-  color: var(--text-2);
-  box-shadow: var(--shadow-raised);
-}
-
-.is-dark-canvas .railway-inactive-tab:hover {
-  background-color: var(--surface-3);
-  border-color: var(--line-strong);
-  color: var(--text);
-}
-
-.railway-inactive-badge {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-  opacity: 0.9;
-  transition: opacity 0.15s ease;
-}
-
-.railway-inactive-tab:hover .railway-inactive-badge {
-  opacity: 1;
-}
-
-.railway-inactive-title {
-  font-size: 12.5px;
+  min-width: 0;
+  font-size: 0.78125rem;
   font-weight: 500;
+  color: inherit;
+  letter-spacing: -0.01em;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  letter-spacing: -0.01em;
-  transition: color 0.15s ease;
-  flex: 1;
 }
 
-.railway-inactive-close {
-  width: 16px;
-  height: 16px;
-  border-radius: 4px;
+.browser-tab-item.is-active .browser-tab-title {
+  font-weight: 600;
+}
+
+/* Close Tab Button (WCAG >= 24x24 target) */
+.browser-tab-close {
+  width: 24px;
+  height: 24px;
+  min-width: 24px;
+  min-height: 24px;
+  border-radius: 6px;
   background: transparent;
   border: none;
   color: var(--text-3);
-  display: flex;
+  display: inline-flex;
   align-items: center;
   justify-content: center;
   cursor: pointer;
   padding: 0;
-  outline: none;
+  flex-shrink: 0;
   opacity: 0;
-  pointer-events: none;
   transition: opacity 0.15s ease, background-color 0.15s ease, color 0.15s ease;
-  margin-left: 2px;
 }
 
-.is-dark-canvas .railway-inactive-close {
-  color: var(--text-3);
+.browser-tab-item.is-active .browser-tab-close,
+.browser-tab-item:hover .browser-tab-close,
+.browser-tab-item:focus-within .browser-tab-close {
+  opacity: 0.78;
 }
 
-.railway-inactive-tab:hover .railway-inactive-close {
-  opacity: 0.7;
-  pointer-events: auto;
-}
-
-.railway-inactive-close:hover {
-  background-color: var(--control-hover);
+.browser-tab-close:hover {
+  background-color: var(--surface-3);
   color: var(--text);
-  opacity: 1 !important;
-}
-
-.is-dark-canvas .railway-inactive-close:hover {
-  background-color: var(--control-hover);
-  color: var(--text);
+  opacity: 1;
 }
 
 /* ==========================================================================
-   New Tab Button (+) inside the Black Island
+   New Tab Button (+)
    ========================================================================== */
 
-.railway-add-tab-btn {
+.browser-add-tab-btn {
   width: 28px;
   height: 28px;
-  margin: 5px 6px 5px 4px;
-  border-radius: 8px;
+  min-width: 28px;
+  min-height: 28px;
+  border-radius: var(--r-md, 8px);
   background-color: var(--surface-2);
   border: 1px solid var(--chrome-border);
-  color: var(--text-3);
-  display: flex;
+  color: var(--text-2);
+  display: inline-flex;
   align-items: center;
   justify-content: center;
   cursor: pointer;
-  outline: none;
-  box-shadow: none;
-  transition: all 0.15s ease;
+  box-shadow: var(--shadow-raised);
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
   flex-shrink: 0;
   -webkit-app-region: no-drag;
 }
 
-.railway-add-tab-btn:hover {
+.browser-add-tab-btn:hover {
   background-color: var(--surface-3);
   border-color: var(--line-strong);
   color: var(--text);
-  transform: translateY(-0.5px) scale(1.05);
 }
 
-.is-dark-canvas .railway-add-tab-btn {
+/* ==========================================================================
+   Unclipped Floating Tab Status Popover
+   ========================================================================== */
+
+.tab-status-popover {
+  position: absolute;
+  top: 44px;
+  width: 256px;
   background-color: var(--surface-2);
   border: 1px solid var(--chrome-border);
-  color: var(--text-3);
+  border-radius: 12px;
+  box-shadow: var(--shadow-modal);
+  padding: 14px 16px;
+  z-index: 200;
+  cursor: default;
+  -webkit-app-region: no-drag;
 }
 
-.is-dark-canvas .railway-add-tab-btn:hover {
-  background-color: var(--surface-3);
-  border-color: var(--line-strong);
+.tab-popover-text {
+  font-size: 0.78125rem;
+  line-height: 1.5;
+  color: var(--text-2);
+  margin: 0 0 10px 0;
+}
+
+.tab-popover-text strong {
+  font-weight: 600;
   color: var(--text);
+}
+
+.tab-popover-actions {
+  display: flex;
+  align-items: center;
+}
+
+.tab-popover-action-btn {
+  background-color: var(--surface-3);
+  border: 1px solid var(--chrome-border);
+  border-radius: var(--r-sm, 6px);
+  min-block-size: 26px;
+  padding: 4px 10px;
+  font-size: 0.75rem;
+  font-weight: 500;
+  color: var(--text);
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.tab-popover-action-btn:hover {
+  background-color: var(--control-hover);
+  border-color: var(--line-strong);
 }

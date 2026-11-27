@@ -14,17 +14,18 @@
   display: none;
 }
 
-/* Row 1: Dedicated Tabs Row at the very top edge of the window (Chrome-style) */
+/* Row 1: Dedicated Tabs Row at the top of the browser canvas */
 .top-tabs-row {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   width: 100%;
   max-width: 100%;
-  height: 38px;
+  height: 42px;
   position: relative;
-  z-index: 20;
-  overflow: hidden;
+  z-index: 60;
+  overflow: visible;
   min-width: 0;
+  background-color: transparent;
   -webkit-app-region: no-drag;
 }
 
@@ -44,10 +45,6 @@
   -webkit-app-region: no-drag;
 }
 
-.is-dark-canvas .top-toolbar-row {
-  border-bottom-color: var(--line);
-}
-
 /* Floating Dark Capsule Pods: Left (< > ⟳) and Right (⌂ +) */
 .nav-capsule-pod {
   display: flex;
@@ -65,8 +62,8 @@
 
 /* Individual Tool Buttons inside Pods */
 .nav-tool-btn {
-  width: 28px;
-  height: 28px;
+  min-inline-size: 28px;
+  min-block-size: 28px;
   border-radius: 7px;
   display: flex;
   align-items: center;
@@ -75,8 +72,7 @@
   border: none;
   color: var(--text-2);
   cursor: pointer;
-  transition: all 0.15s cubic-bezier(0.16, 1, 0.3, 1);
-  outline: none;
+  transition: background-color 0.15s ease, color 0.15s ease, transform 0.15s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 .nav-tool-btn:hover:not(:disabled) {
@@ -108,12 +104,12 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  height: 34px;
+  min-block-size: 34px;
   flex: 1 1 auto;
   width: 100%;
   min-width: 0;
   max-width: none !important; /* Take full available width */
-  padding: 0 12px;
+  padding: 2px 12px;
   background-color: var(--surface-2);
   border: 1px solid var(--chrome-border);
   border-radius: 10px;
@@ -162,17 +158,31 @@
   color: var(--text);
 }
 
+.top-search-bar:has(.top-search-input:focus-visible) {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+@media (forced-colors: active) {
+  .top-search-bar:has(.top-search-input:focus-visible) {
+    outline-color: Highlight;
+  }
+}
+
 .top-search-input {
   flex: 1;
-  height: 100%;
+  min-block-size: 28px;
   border: none;
   background: transparent;
-  outline: none;
-  font-size: 12.5px;
+  font-size: 0.78125rem;
   color: var(--text);
   font-family: inherit;
   letter-spacing: -0.01em;
   min-width: 0;
+}
+
+.top-search-input:focus-visible {
+  outline: none;
 }
 
 .top-search-input::placeholder {
@@ -180,7 +190,7 @@
 }
 
 .top-search-badge {
-  font-size: 10.5px;
+  font-size: 0.6875rem;
   color: var(--text-2);
   background-color: var(--control-hover);
   border: 1px solid var(--line);

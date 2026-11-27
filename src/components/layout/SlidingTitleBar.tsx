@@ -1,19 +1,29 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Minus, Square, Copy, X, Sun, Moon } from 'lucide-react';
-import { useBrowserStore } from '../../store/useBrowserStore';
+import { Minus, Square, Copy, X } from 'lucide-react';
 import './SlidingTitleBar.css';
 
 export const SlidingTitleBar: React.FC = () => {
-  const { theme, toggleTheme } = useBrowserStore();
   const [isVisible, setIsVisible] = useState(false);
   const [isMaximized, setIsMaximized] = useState(false);
   const isVisibleRef = useRef(false);
   isVisibleRef.current = isVisible;
-  const openTimeoutRef = useRef<NodeJS.Timeout | null>(null);
-  const closeTimeoutRef = useRef<NodeJS.Timeout | null>(null);
+  const openTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const closeTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  // Sync maximized state with Electron
+  const hasNativeTopHover =
+    typeof window !== 'undefined' && Boolean(window.electronAPI?.onTopBarVisibility);
+
+  // Reflect titlebar open state on <html> so underlying window drag spacers disable -webkit-app-region: drag
+  useEffect(() => {
+    if (typeof document === 'undefined') return;
+    document.documentElement.toggleAttribute('data-titlebar-open', isVisible);
+    return () => {
+      document.documentElement.removeAttribute('data-titlebar-open');
+    };
+  }, [isVisible]);
+
+  // Sync maximized state & OS-level top-edge cursor visibility with Electron
   useEffect(() => {
     if (typeof window === 'undefined' || !window.electronAPI) return;
 
@@ -21,19 +31,23 @@ export const SlidingTitleBar: React.FC = () => {
       setIsMaximized(Boolean(max));
     });
 
-    const unsubscribe = window.electronAPI.onMaximizeChange?.((max) => {
+    const unsubMax = window.electronAPI.onMaximizeChange?.((max) => {
       setIsMaximized(max);
     });
 
+    const unsubTopHover = window.electronAPI.onTopBarVisibility?.((visible) => {
+      setIsVisible(visible);
+    });
+
     return () => {
-      if (unsubscribe) unsubscribe();
+      if (unsubMax) unsubMax();
+      if (unsubTopHover) unsubTopHover();
     };
   }, []);
 
-  const OPEN_DELAY_MS = 250; // Small intentional hover delay (1/4 sec) before opening
-  const CLOSE_DELAY_MS = 500; // 0.5-second grace period before closing
+  const OPEN_DELAY_MS = 90;
+  const CLOSE_DELAY_MS = 320;
 
-  // Clear timeout helpers
   const clearOpenTimeout = () => {
     if (openTimeoutRef.current) {
       clearTimeout(openTimeoutRef.current);
@@ -48,8 +62,14 @@ export const SlidingTitleBar: React.FC = () => {
     }
   };
 
-  // Schedule opening after intentionally hovering at top edge for OPEN_DELAY_MS
+  const isPointInsideTopBarBand = (clientX: number, clientY: number) =>
+    clientY >= 0 &&
+    clientY <= 44 &&
+    clientX > 0 &&
+    clientX < window.innerWidth - 1;
+
   const scheduleOpen = () => {
+    if (hasNativeTopHover) return;
     clearCloseTimeout();
     if (isVisibleRef.current) return;
     if (!openTimeoutRef.current) {
@@ -60,8 +80,8 @@ export const SlidingTitleBar: React.FC = () => {
     }
   };
 
-  // Schedule closing after cursor leaves the top area
   const scheduleClose = () => {
+    if (hasNativeTopHover) return;
     clearOpenTimeout();
     if (!isVisibleRef.current) return;
     if (!closeTimeoutRef.current) {
@@ -73,44 +93,62 @@ export const SlidingTitleBar: React.FC = () => {
   };
 
   const handleBarMouseEnter = () => {
+    if (hasNativeTopHover) return;
     clearOpenTimeout();
     clearCloseTimeout();
     setIsVisible(true);
   };
 
-  // Top Edge Mouse Tracker: requires dwelling at the top edge (y <= 10px) for OPEN_DELAY_MS to open,
-  // cancels accidental flicks, keeps the bar open while on the bar (y <= 42px),
-  // and waits 1.5s before dismissing when moved below (y > 48px).
+  const handleBarMouseLeave = (e: React.MouseEvent) => {
+    if (hasNativeTopHover) return;
+    if (isPointInsideTopBarBand(e.clientX, e.clientY)) return;
+    scheduleClose();
+  };
+
+  // Web browser / fallback top-edge tracker (skipped when Electron native OS cursor tracking is active)
   useEffect(() => {
+    if (hasNativeTopHover) return;
+
     const handleGlobalMouseMove = (e: MouseEvent) => {
       if (e.clientY <= 10) {
         scheduleOpen();
-      } else if (e.clientY <= 42 && isVisibleRef.current) {
+      } else if (e.clientY <= 44 && isVisibleRef.current) {
         clearCloseTimeout();
         clearOpenTimeout();
-      } else {
-        clearOpenTimeout(); // Cancels opening if cursor simply flicked past top edge
-        if (e.clientY > 48 && isVisibleRef.current) {
+      } else if (e.clientY > 48) {
+        clearOpenTimeout();
+        if (isVisibleRef.current) {
           scheduleClose();
         }
       }
     };
 
+    const handleDocMouseLeave = (e: MouseEvent) => {
+      if (isPointInsideTopBarBand(e.clientX, e.clientY)) return;
+      clearOpenTimeout();
+      if (isVisibleRef.current) {
+        scheduleClose();
+      }
+    };
+
     window.addEventListener('mousemove', handleGlobalMouseMove, { passive: true });
+    document.addEventListener('mouseleave', handleDocMouseLeave);
     return () => {
       window.removeEventListener('mousemove', handleGlobalMouseMove);
+      document.removeEventListener('mouseleave', handleDocMouseLeave);
       clearOpenTimeout();
       clearCloseTimeout();
     };
-  }, []);
+  }, [hasNativeTopHover]);
 
-  // Window control actions
+  const stopMouseDown = (e: React.MouseEvent) => {
+    e.stopPropagation();
+  };
+
   const handleMinimize = (e: React.MouseEvent) => {
     e.preventDefault();
     e.stopPropagation();
-    if (window.electronAPI?.minimizeWindow) {
-      window.electronAPI.minimizeWindow();
-    }
+    window.electronAPI?.minimizeWindow?.();
   };
 
   const handleMaximize = (e: React.MouseEvent) => {
@@ -126,60 +164,45 @@ export const SlidingTitleBar: React.FC = () => {
   const handleClose = (e: React.MouseEvent) => {
     e.preventDefault();
     e.stopPropagation();
-    if (window.electronAPI?.closeWindow) {
-      window.electronAPI.closeWindow();
-    }
+    window.electronAPI?.closeWindow?.();
   };
 
   return (
     <>
-      {/* Invisible Top Edge Trigger Zone across the entire window ceiling */}
-      <div
-        className="sliding-titlebar-trigger-zone"
-        onMouseEnter={scheduleOpen}
-        onMouseMove={scheduleOpen}
-        onMouseLeave={clearOpenTimeout}
-        aria-hidden="true"
-      />
+      {!hasNativeTopHover && (
+        <div
+          className="sliding-titlebar-trigger-zone"
+          onMouseEnter={scheduleOpen}
+          onMouseMove={scheduleOpen}
+          aria-hidden="true"
+        />
+      )}
 
-      {/* Sliding Black Titlebar across the entire top of the window */}
+      {/* Full-Width Sliding Titlebar matching previous 3-button layout (animates top so Electron updates no-drag hitboxes cleanly) */}
       <AnimatePresence>
         {isVisible && (
           <motion.header
             className="sliding-titlebar"
-            initial={{ y: -42, opacity: 0 }}
-            animate={{ y: 0, opacity: 1 }}
-            exit={{ y: -42, opacity: 0 }}
-            transition={{ type: 'spring', stiffness: 380, damping: 28 }}
+            initial={{ top: -38, opacity: 0 }}
+            animate={{ top: 0, opacity: 1 }}
+            exit={{ top: -38, opacity: 0 }}
+            transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
             onMouseEnter={handleBarMouseEnter}
-            onMouseLeave={scheduleClose}
-            onDoubleClick={handleMaximize}
+            onMouseLeave={handleBarMouseLeave}
             aria-label="Window Titlebar"
           >
-            {/* Draggable Drag Strip across the window */}
             <div className="sliding-titlebar-drag-region" onDoubleClick={handleMaximize}>
               <span className="sliding-titlebar-app-name">Carule</span>
             </div>
 
-            {/* Window Controls at Far-Right (Theme, — ▢ ✕) */}
             <div className="sliding-titlebar-controls" aria-label="Window Controls">
               <button
                 type="button"
-                className="sliding-control-btn btn-theme-toggle"
-                onClick={toggleTheme}
-                title={`Switch to ${theme === 'dark' ? 'Light' : 'Dark'} Mode`}
-                aria-label="Toggle Theme"
-              >
-                {theme === 'dark' ? <Sun size={13} strokeWidth={2} /> : <Moon size={13} strokeWidth={2} />}
-              </button>
-
-              <button
-                type="button"
                 className="sliding-control-btn btn-minimize"
+                onMouseDown={stopMouseDown}
                 onClick={handleMinimize}
-                onMouseDown={handleMinimize}
                 title="Minimize Window"
-                aria-label="Minimize"
+                aria-label="Minimize Window"
               >
                 <Minus size={13} strokeWidth={2.2} />
               </button>
@@ -187,10 +210,10 @@ export const SlidingTitleBar: React.FC = () => {
               <button
                 type="button"
                 className="sliding-control-btn btn-maximize"
+                onMouseDown={stopMouseDown}
                 onClick={handleMaximize}
-                onMouseDown={handleMaximize}
                 title={isMaximized ? 'Restore Window' : 'Maximize Window'}
-                aria-label={isMaximized ? 'Restore' : 'Maximize'}
+                aria-label={isMaximized ? 'Restore Window' : 'Maximize Window'}
               >
                 {isMaximized ? (
                   <Copy size={11} strokeWidth={2.2} className="rotate-180" />
@@ -202,10 +225,10 @@ export const SlidingTitleBar: React.FC = () => {
               <button
                 type="button"
                 className="sliding-control-btn btn-close"
+                onMouseDown={stopMouseDown}
                 onClick={handleClose}
-                onMouseDown={handleClose}
                 title="Close Window"
-                aria-label="Close"
+                aria-label="Close Window"
               >
                 <X size={13} strokeWidth={2.2} />
               </button>

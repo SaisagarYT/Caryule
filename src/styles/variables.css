@@ -1,5 +1,13 @@
 :root {
-  color-scheme: dark;
+  color-scheme: dark light;
+
+  &:has(> head > meta[name="color-scheme"][content="dark"]) {
+    color-scheme: dark;
+  }
+
+  &:has(> head > meta[name="color-scheme"][content="light"]) {
+    color-scheme: light;
+  }
 
   /* ==========================================================================
      Taste Code Reverse-Engineered Design Tokens (Single Source of Truth)
@@ -22,7 +30,7 @@
   --canvas-bg: var(--bg);
   --logo-box: #121214;
 
-  /* 2. Chrome Borders & Lines */
+  /* 2. Chrome Borders & Lines (Soft lifted graphite hairlines) */
   --chrome-border: #333339;
   --line: #29292f;
   --line-strong: #41414a;
@@ -30,8 +38,8 @@
 
   /* 3. Text & Typography Hierarchy */
   --text: #f4f4f6;
-  --text-2: #a1a1aa;
-  --text-3: #82828c;
+  --text-2: #a8a8b2;
+  --text-3: #8c8c96;
   --font-system: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   --font-family: var(--font-system);
   --font-mono: "JetBrains Mono", "Cascadia Code", ui-monospace, monospace;
@@ -40,12 +48,13 @@
   --attention: #f4f4f6;
   --attention-subtle: rgba(255, 255, 255, 0.08);
   --attention-border: rgba(255, 255, 255, 0.16);
-  --file-reference: #a1a1aa;
+  --focus-ring: #e4e4e7;
+  --file-reference: #a8a8b2;
   --effort: #d4d4d8;
   --warning: #f59e0b;
   --warning-subtle: rgba(245, 158, 11, 0.14);
   --warning-border: rgba(245, 158, 11, 0.28);
-  --danger: #ef4444;
+  --danger: #f87171;
   --danger-subtle: rgba(239, 68, 68, 0.14);
   --accent-purple: #c084fc;
   --accent-sky: #38bdf8;
@@ -105,22 +114,23 @@
   --line-strong: #cbcfd6;
   --canvas-border: 1px solid var(--chrome-border);
   --text: #18181b;
-  --text-2: #52525b;
-  --text-3: #71717a;
+  --text-2: #4a4a52;
+  --text-3: #64646e;
   --attention: #18181b;
   --attention-subtle: rgba(24, 24, 27, 0.06);
   --attention-border: rgba(24, 24, 27, 0.16);
-  --file-reference: #52525b;
+  --focus-ring: #27272a;
+  --file-reference: #4a4a52;
   --effort: #27272a;
-  --warning: #d97706;
+  --warning: #b45309;
   --warning-subtle: #fef3c7;
-  --warning-border: rgba(217, 119, 6, 0.22);
+  --warning-border: rgba(180, 83, 9, 0.24);
   --danger: #dc2626;
   --danger-subtle: #fee2e2;
-  --accent-purple: #9333ea;
-  --accent-sky: #0284c7;
-  --accent-amber: #d97706;
-  --accent-rose: #e11d48;
+  --accent-purple: #7e22ce;
+  --accent-sky: #0369a1;
+  --accent-amber: #b45309;
+  --accent-rose: #be123c;
 
   --composer-orb: #18181b;
   --composer-on-orb: #ffffff;

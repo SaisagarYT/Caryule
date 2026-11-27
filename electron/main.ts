@@ -7,6 +7,7 @@ const app = typeof electron === 'object' ? electron.app : undefined;
 const BrowserWindow = typeof electron === 'object' ? electron.BrowserWindow : undefined;
 const BrowserView = typeof electron === 'object' ? electron.BrowserView : undefined;
 const ipcMain = typeof electron === 'object' ? electron.ipcMain : undefined;
+const screen = typeof electron === 'object' ? electron.screen : undefined;
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -111,8 +112,8 @@ function createWindow() {
     height: 820,
     minWidth: 900,
     minHeight: 600,
-    backgroundColor: '#262626',
-    title: 'Carule Agentic Browser',
+    backgroundColor: '#18181b',
+    title: 'Carule',
     titleBarStyle: 'hidden',
     webPreferences: {
       preload: path.join(__dirname, 'preload.cjs'),
@@ -132,6 +133,64 @@ function createWindow() {
   // Remove default File, Edit, View, Window native menu bar to eliminate wasted vertical space
   mainWindow.removeMenu();
 
+  // Track OS cursor vs window top ceiling so -webkit-app-region: drag never causes false mouseleave closes
+  let isTopBarOpen = false;
+  let triggerEnteredAt: number | null = null;
+  let leftTopBarAt: number | null = null;
+
+  const setTopBarVisibility = (visible: boolean) => {
+    if (visible === isTopBarOpen) return;
+    isTopBarOpen = visible;
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.webContents.send('window:top-bar-visibility', visible);
+    }
+  };
+
+  const topHoverTimer = setInterval(() => {
+    if (!mainWindow || mainWindow.isDestroyed()) return;
+    if (!screen || mainWindow.isMinimized() || !mainWindow.isVisible()) {
+      triggerEnteredAt = null;
+      leftTopBarAt = null;
+      setTopBarVisibility(false);
+      return;
+    }
+
+    const cursor = screen.getCursorScreenPoint();
+    const bounds = mainWindow.getContentBounds();
+    const insideX = cursor.x >= bounds.x && cursor.x <= bounds.x + bounds.width;
+    const insideOpenX = cursor.x >= bounds.x - 4 && cursor.x <= bounds.x + bounds.width + 4;
+    const relY = cursor.y - bounds.y;
+    const now = Date.now();
+
+    if (!isTopBarOpen) {
+      leftTopBarAt = null;
+      const inTriggerZone = insideX && relY >= -8 && relY <= 12;
+      if (inTriggerZone) {
+        if (triggerEnteredAt === null) {
+          triggerEnteredAt = now;
+        } else if (now - triggerEnteredAt >= 75) {
+          triggerEnteredAt = null;
+          setTopBarVisibility(true);
+        }
+      } else {
+        triggerEnteredAt = null;
+      }
+    } else {
+      triggerEnteredAt = null;
+      const inKeepOpenZone = insideOpenX && relY >= -12 && relY <= 46;
+      if (inKeepOpenZone) {
+        leftTopBarAt = null;
+      } else {
+        if (leftTopBarAt === null) {
+          leftTopBarAt = now;
+        } else if (now - leftTopBarAt >= 320) {
+          leftTopBarAt = null;
+          setTopBarVisibility(false);
+        }
+      }
+    }
+  }, 60);
+
   // Load the React Vite frontend
   if (process.env.VITE_DEV_SERVER_URL) {
     mainWindow.loadURL(process.env.VITE_DEV_SERVER_URL);
@@ -140,6 +199,7 @@ function createWindow() {
   }
 
   mainWindow.on('closed', () => {
+    clearInterval(topHoverTimer);
     mainWindow = null;
     for (const view of tabViews.values()) {
       try {

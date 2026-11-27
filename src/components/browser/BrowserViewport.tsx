@@ -1,6 +1,5 @@
 import React, { useEffect, useRef } from 'react';
 import type { BrowserViewportProps } from '../../types';
-import { DynamicIsland } from './DynamicIsland';
 import { TopNavBar } from './TopNavBar';
 import { ZenCenter } from './ZenCenter';
 import { SearchResultsView } from './SearchResultsView';
@@ -115,14 +114,13 @@ export const BrowserViewport: React.FC<BrowserViewportProps> = ({
       className={`browser-frame ${isAIChatSidebarOpen ? 'has-chat-open' : ''} ${className}`.trim()}
       aria-label="Browser Viewport Frame"
     >
-      {/* Dynamic Island: Attached directly to the dark top frame, seamlessly covering any border */}
-      <DynamicIsland />
-
       <div className="browser-canvas">
-        {/* Top Chrome Zone: Navigation Pods & Search Bar */}
-        <div className="browser-top-zone">
-          <TopNavBar />
-        </div>
+        {/* Top Chrome Zone: Browser Tabs, Navigation Pods & Omnibar (Browser view only) */}
+        {activePage === 'single-browser' && (
+          <div className="browser-top-zone">
+            <TopNavBar />
+          </div>
+        )}
 
         {/* Web Content Stage: Native Chromium webview attaches ONLY here */}
         <div ref={stageRef} className="browser-web-stage">

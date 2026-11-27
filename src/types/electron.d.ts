@@ -32,6 +32,7 @@ export interface ElectronAPI {
   closeWindow?: () => void;
   isMaximized?: () => Promise<boolean>;
   onMaximizeChange?: (callback: (isMax: boolean) => void) => () => void;
+  onTopBarVisibility?: (callback: (visible: boolean) => void) => () => void;
 }
 
 declare global {
