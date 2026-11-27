@@ -1,5 +1,7 @@
 export type ActivePage = 'single-browser' | 'multi-browser' | 'ai-chat' | 'profile';
 
+export * from './agent';
+
 export interface Tab {
   id: string;
   title: string;
