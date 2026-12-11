@@ -1,15 +1,23 @@
-import React from 'react';
-import { Shield, Moon, Sun, Check, Sparkles, Keyboard } from 'lucide-react';
+import React, { useState } from 'react';
+import {
+  Shield,
+  Moon,
+  Sun,
+  Check,
+  Sparkles,
+  Keyboard,
+  Layers,
+  KeyRound,
+  Server,
+  Download,
+  Plus,
+} from 'lucide-react';
 import { useBrowserStore } from '../../store/useBrowserStore';
-import type { AgentModel, SearchEngineOption } from '../../types';
+import { useAgentStore } from '../../store/useAgentStore';
+import { ModelSelector } from '../common/ModelSelector';
+import type { SearchEngineOption } from '../../types';
+import type { ExecutionMode, SecurityPolicySettings } from '../../types/agent';
 import './ProfilePage.css';
-
-const AGENT_MODELS: Array<{ id: AgentModel; label: string }> = [
-  { id: 'magic', label: 'Auto' },
-  { id: 'in-depth', label: 'Sonnet 3.5' },
-  { id: 'holistic', label: 'GPT-4o' },
-  { id: 'fast', label: 'Haiku 3.5' },
-];
 
 const SHORTCUTS = [
   { action: 'Focus address bar', keys: 'Ctrl + L' },
@@ -21,6 +29,91 @@ const SHORTCUTS = [
 export const ProfilePage: React.FC = () => {
   const { theme, setTheme, searchEngine, setSearchEngine, selectedModel, setSelectedModel } =
     useBrowserStore();
+  const {
+    spaces,
+    activeSpaceId,
+    setActiveSpace,
+    createSpace,
+    securityPolicy,
+    updateSecurityPolicy,
+    executionMode,
+    setExecutionMode,
+    backendUrl,
+    setBackendUrl,
+    runs,
+  } = useAgentStore();
+
+  const [newSpaceName, setNewSpaceName] = useState('');
+  const [newSpaceDesc, setNewSpaceDesc] = useState('');
+  const [draftBackendUrl, setDraftBackendUrl] = useState(backendUrl);
+
+  const handleCreateSpace = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newSpaceName.trim()) return;
+    createSpace(newSpaceName, newSpaceDesc);
+    setNewSpaceName('');
+    setNewSpaceDesc('');
+  };
+
+  const handleSaveEndpoint = (e: React.FormEvent) => {
+    e.preventDefault();
+    setBackendUrl(draftBackendUrl);
+  };
+
+  const handleExportBenchmarks = (format: 'json' | 'csv') => {
+    const completed = runs.filter((r) => Boolean(r.metrics));
+    let payload = '';
+    let mime = 'application/json;charset=utf-8';
+    let ext = 'json';
+
+    if (format === 'json') {
+      payload = JSON.stringify(
+        completed.map((r) => ({
+          runId: r.id,
+          goal: r.goal,
+          intent: r.intent,
+          spaceId: r.spaceId,
+          subTaskCount: r.subTasks.length,
+          status: r.status,
+          metrics: r.metrics,
+        })),
+        null,
+        2
+      );
+    } else {
+      mime = 'text/csv;charset=utf-8';
+      ext = 'csv';
+      const header =
+        'runId,goal,intent,subTasks,status,concurrentMs,sequentialEstimateMs,timeSavedMs,speedupPercent,totalSteps,recoveredSteps,tokenBudgetUsed';
+      const rows = completed.map((r) => {
+        const m = r.metrics!;
+        const safeGoal = `"${r.goal.replace(/"/g, '""')}"`;
+        return [
+          r.id,
+          safeGoal,
+          r.intent,
+          r.subTasks.length,
+          r.status,
+          m.concurrentDurationMs,
+          m.sequentialEstimateMs,
+          m.timeSavedMs,
+          m.speedupPercent,
+          m.totalSteps,
+          m.recoveredSteps,
+          m.tokenBudgetUsed,
+        ].join(',');
+      });
+      payload = [header, ...rows].join('\n');
+    }
+
+    const blob = new Blob([payload], { type: mime });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `carule-benchmarks.${ext}`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
 
   return (
     <div className="profile-page-container">
@@ -41,6 +134,189 @@ export const ProfilePage: React.FC = () => {
           </div>
 
           <div className="profile-settings-grid">
+            {/* Multi-Identity Spaces Manager */}
+            <div className="profile-setting-card full-width">
+              <div className="profile-card-header">
+                <Layers size={16} />
+                <h3 className="profile-card-title">Multi-Identity Isolated Spaces</h3>
+              </div>
+
+              <div className="profile-spaces-grid">
+                {spaces.map((sp) => {
+                  const isActive = sp.id === activeSpaceId;
+                  return (
+                    <button
+                      key={sp.id}
+                      type="button"
+                      className={`profile-space-card ${isActive ? 'active' : ''}`}
+                      aria-pressed={isActive}
+                      onClick={() => setActiveSpace(sp.id)}
+                    >
+                      <div className="profile-space-top">
+                        <span className="profile-space-name">{sp.name}</span>
+                        <code className="profile-space-partition">{sp.partition}</code>
+                      </div>
+                      <p className="profile-space-desc">{sp.description}</p>
+                    </button>
+                  );
+                })}
+              </div>
+
+              <form onSubmit={handleCreateSpace} className="profile-space-form">
+                <input
+                  type="text"
+                  className="profile-input-control"
+                  placeholder="New space name (e.g. Client)"
+                  aria-label="New space name"
+                  value={newSpaceName}
+                  onChange={(e) => setNewSpaceName(e.target.value)}
+                />
+                <input
+                  type="text"
+                  className="profile-input-control flex-1"
+                  placeholder="Partition purpose..."
+                  aria-label="New space description"
+                  value={newSpaceDesc}
+                  onChange={(e) => setNewSpaceDesc(e.target.value)}
+                />
+                <button type="submit" className="profile-action-btn" disabled={!newSpaceName.trim()}>
+                  <Plus size={14} />
+                  <span>Create Space</span>
+                </button>
+              </form>
+            </div>
+
+            {/* Security, Guardrails & Infisical Vault */}
+            <div className="profile-setting-card">
+              <div className="profile-card-header">
+                <Shield size={16} />
+                <h3 className="profile-card-title">Security &amp; Guardrails Policy</h3>
+              </div>
+
+              <label className="profile-toggle-row">
+                <div>
+                  <span className="profile-field-label block">SSRF &amp; Private IP Guard</span>
+                  <span className="profile-field-sub">
+                    Block 127.0.0.1, 169.254.169.254, and RFC-1918 targets via url-policy.js
+                  </span>
+                </div>
+                <input
+                  type="checkbox"
+                  checked={securityPolicy.ssrfGuard}
+                  onChange={(e) => updateSecurityPolicy({ ssrfGuard: e.target.checked })}
+                />
+              </label>
+
+              <div className="profile-field-group">
+                <label htmlFor="profile-hitl-mode" className="profile-field-label">
+                  HITL Approval Sensitivity
+                </label>
+                <select
+                  id="profile-hitl-mode"
+                  className="profile-select-control"
+                  value={securityPolicy.hitlMode}
+                  onChange={(e) =>
+                    updateSecurityPolicy({
+                      hitlMode: e.target.value as SecurityPolicySettings['hitlMode'],
+                    })
+                  }
+                >
+                  <option value="always_mutations">All External Mutations</option>
+                  <option value="payments_and_submits">Payments &amp; Form Submits</option>
+                  <option value="minimal">Critical Deletes Only</option>
+                </select>
+              </div>
+
+              <div className="profile-vault-card">
+                <div className="flex items-center gap-2">
+                  <KeyRound size={15} className="text-[var(--text-2)]" />
+                  <span className="profile-field-label">@infisical/sdk Credential Vault</span>
+                  <span className="profile-vault-pill">
+                    {securityPolicy.infisicalConnected ? 'Vault Active' : 'Disconnected'}
+                  </span>
+                </div>
+                <p className="profile-field-sub">
+                  Secrets are injected at DOM execution time and never serialized into LLM prompts or UI state.
+                </p>
+                <button
+                  type="button"
+                  className="profile-action-btn self-start"
+                  onClick={() =>
+                    updateSecurityPolicy({ infisicalConnected: !securityPolicy.infisicalConnected })
+                  }
+                >
+                  {securityPolicy.infisicalConnected ? 'Simulate Disconnect' : 'Reconnect Vault'}
+                </button>
+              </div>
+            </div>
+
+            {/* Backend, OpenRouter LLM & Benchmark Export */}
+            <div className="profile-setting-card">
+              <div className="profile-card-header">
+                <Server size={16} />
+                <h3 className="profile-card-title">Orchestrator Backend &amp; Benchmarks</h3>
+              </div>
+
+              <div className="profile-field-group">
+                <span className="profile-field-label">Execution Mode</span>
+                <div className="profile-model-selector-row" role="group" aria-label="Execution Mode">
+                  {(['simulation', 'live'] as ExecutionMode[]).map((mode) => (
+                    <button
+                      key={mode}
+                      type="button"
+                      className={`profile-model-btn ${executionMode === mode ? 'active' : ''}`}
+                      aria-pressed={executionMode === mode}
+                      onClick={() => setExecutionMode(mode)}
+                    >
+                      {mode === 'simulation' ? 'Simulation Engine' : 'Live Backend (Port 8000)'}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <form onSubmit={handleSaveEndpoint} className="profile-field-group">
+                <label htmlFor="profile-backend-url" className="profile-field-label">
+                  Orchestrator Endpoint (OpenRouter / Llama 3.3)
+                </label>
+                <div className="flex gap-2">
+                  <input
+                    id="profile-backend-url"
+                    type="url"
+                    className="profile-input-control flex-1"
+                    value={draftBackendUrl}
+                    onChange={(e) => setDraftBackendUrl(e.target.value)}
+                  />
+                  <button type="submit" className="profile-action-btn">
+                    Save
+                  </button>
+                </div>
+              </form>
+
+              <div className="profile-field-group">
+                <span className="profile-field-label">
+                  Benchmark Evaluation Export ({runs.filter((r) => Boolean(r.metrics)).length} runs)
+                </span>
+                <div className="flex gap-2">
+                  <button
+                    type="button"
+                    className="profile-action-btn"
+                    onClick={() => handleExportBenchmarks('json')}
+                  >
+                    <Download size={13} />
+                    <span>Export JSON</span>
+                  </button>
+                  <button
+                    type="button"
+                    className="profile-action-btn"
+                    onClick={() => handleExportBenchmarks('csv')}
+                  >
+                    <Download size={13} />
+                    <span>Export CSV</span>
+                  </button>
+                </div>
+              </div>
+            </div>
+
             {/* Theme & Appearance Card */}
             <div className="profile-setting-card full-width">
               <div className="profile-card-header">
@@ -116,19 +392,12 @@ export const ProfilePage: React.FC = () => {
               </div>
               <div className="profile-field-group">
                 <span className="profile-field-label">Default Reasoning Model</span>
-                <div className="profile-model-selector-row" role="group" aria-label="Default AI model">
-                  {AGENT_MODELS.map((m) => (
-                    <button
-                      key={m.id}
-                      type="button"
-                      className={`profile-model-btn ${selectedModel === m.id ? 'active' : ''}`}
-                      aria-pressed={selectedModel === m.id}
-                      onClick={() => setSelectedModel(m.id)}
-                    >
-                      {m.label}
-                    </button>
-                  ))}
-                </div>
+                <ModelSelector
+                  variant="pills"
+                  value={selectedModel}
+                  onChange={setSelectedModel}
+                  ariaLabel="Default AI model"
+                />
               </div>
             </div>
 

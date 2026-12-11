@@ -23,14 +23,14 @@
 
 /* User Card */
 .profile-user-card {
-  background-color: var(--surface);
+  background: var(--saas-surface-card-bg);
   border: 1px solid var(--chrome-border);
   border-radius: var(--r-card);
+  box-shadow: var(--saas-surface-card-shadow);
   padding: 24px;
   display: flex;
   align-items: center;
   gap: 20px;
-  box-shadow: var(--shadow-raised);
 }
 
 .profile-avatar-circle {
@@ -109,14 +109,14 @@
 }
 
 .profile-setting-card {
-  background-color: var(--surface);
+  background: var(--saas-surface-card-bg);
   border: 1px solid var(--chrome-border);
   border-radius: var(--r-panel);
+  box-shadow: var(--saas-surface-card-shadow);
   padding: 20px;
   display: flex;
   flex-direction: column;
   gap: 16px;
-  box-shadow: var(--shadow-raised);
 }
 
 .profile-setting-card.full-width {
@@ -185,7 +185,7 @@
 .profile-theme-card.active {
   background-color: var(--surface-3);
   border-color: var(--attention);
-  box-shadow: 0 0 0 1px var(--attention-border), var(--shadow-raised);
+  box-shadow: 0 0 0 1px var(--attention-border);
 }
 
 .profile-theme-card-top {
@@ -250,7 +250,6 @@
   background-color: var(--surface-3);
   color: var(--text);
   font-weight: 600;
-  box-shadow: var(--shadow-raised);
 }
 
 /* Shortcuts Table */
@@ -283,5 +282,136 @@
   font-size: 0.6875rem;
   font-family: var(--font-mono);
   color: var(--text);
-  box-shadow: var(--shadow-raised);
+}
+
+/* Spaces, Security Vault & Benchmark Controls */
+.profile-spaces-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(185px, 1fr));
+  gap: 10px;
+}
+
+.profile-space-card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 12px;
+  border-radius: var(--r-md);
+  border: 1px solid var(--chrome-border);
+  background-color: var(--surface-2);
+  text-align: left;
+  cursor: pointer;
+  color: var(--text);
+}
+
+.profile-space-card.active {
+  background-color: var(--surface-3);
+  border-color: var(--attention);
+}
+
+.profile-space-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.profile-space-name {
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+
+.profile-space-partition {
+  font-size: 0.6875rem;
+  color: var(--text-3);
+  background-color: var(--surface);
+  padding: 1px 5px;
+  border-radius: 4px;
+}
+
+.profile-space-desc {
+  margin: 0;
+  font-size: 0.71875rem;
+  color: var(--text-2);
+  line-height: 1.4;
+}
+
+.profile-space-form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.profile-input-control {
+  min-block-size: 34px;
+  padding: 6px 10px;
+  border: 1px solid var(--chrome-border);
+  border-radius: var(--r-md);
+  background-color: var(--surface-2);
+  color: var(--text);
+  font-size: 0.78125rem;
+}
+
+.profile-action-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-block-size: 32px;
+  padding: 6px 12px;
+  border: 1px solid var(--chrome-border);
+  border-radius: var(--r-md);
+  background-color: var(--surface-3);
+  color: var(--text);
+  font-size: 0.75rem;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.profile-action-btn:hover:not(:disabled) {
+  background-color: var(--control-hover);
+}
+
+.profile-action-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.profile-toggle-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 12px;
+  border-radius: var(--r-md);
+  border: 1px solid var(--line);
+  background-color: var(--surface-2);
+  cursor: pointer;
+}
+
+.profile-field-sub {
+  margin: 2px 0 0;
+  font-size: 0.6875rem;
+  color: var(--text-3);
+  line-height: 1.4;
+}
+
+.profile-vault-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  border-radius: var(--r-md);
+  border: 1px solid var(--line);
+  background-color: var(--surface-2);
+}
+
+.profile-vault-pill {
+  margin-left: auto;
+  font-size: 0.6875rem;
+  font-weight: 600;
+  color: var(--attention);
+  background-color: var(--attention-subtle);
+  border: 1px solid var(--attention-border);
+  padding: 1px 7px;
+  border-radius: var(--r-circle);
 }
