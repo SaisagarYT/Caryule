@@ -1,0 +1,357 @@
+/* ==========================================================================
+   Shared 2.5D SaaS Primitives (Tuned for Dark & Light Themes, Zero Green)
+   ========================================================================== */
+
+:root {
+  --saas-bezel-bg: #181a21;
+  --saas-bezel-border: rgba(255, 255, 255, 0.095);
+  --saas-bezel-shadow: 0 6px 20px -6px rgba(0, 0, 0, 0.42);
+
+  --saas-card-bg: #121318;
+  --saas-card-border: rgba(255, 255, 255, 0.08);
+  --saas-card-border-focus: rgba(255, 255, 255, 0.18);
+  --saas-card-shadow: none;
+  --saas-card-shadow-focus: 0 0 0 1px rgba(255, 255, 255, 0.06);
+
+  --saas-surface-card-bg: #1b1d24;
+  --saas-surface-card-shadow: 0 1px 3px rgba(0, 0, 0, 0.22);
+
+  --saas-orb-bg: var(--composer-orb);
+  --saas-orb-fg: var(--composer-on-orb);
+  --saas-orb-shadow: 0 1px 3px rgba(0, 0, 0, 0.3);
+  --saas-orb-shadow-hover: 0 2px 6px rgba(0, 0, 0, 0.38);
+}
+
+:root[data-theme="light"] {
+  --saas-bezel-bg: linear-gradient(180deg, #f2f4f8 0%, #eaeef4 100%);
+  --saas-bezel-border: #d1d7e2;
+  --saas-bezel-shadow:
+    0 6px 16px -6px rgba(15, 23, 42, 0.08),
+    0 1px 3px rgba(15, 23, 42, 0.04),
+    inset 0 1px 0 rgba(255, 255, 255, 0.92);
+
+  --saas-card-bg: #ffffff;
+  --saas-card-border: #cdd4df;
+  --saas-card-border-focus: #aeb6c4;
+  --saas-card-shadow:
+    0 1px 2px rgba(15, 23, 42, 0.04),
+    inset 0 1px 0 #ffffff;
+  --saas-card-shadow-focus:
+    0 1px 2px rgba(15, 23, 42, 0.04),
+    0 0 0 2px rgba(24, 24, 27, 0.07);
+
+  --saas-surface-card-bg: linear-gradient(180deg, #ffffff 0%, #f8f9fc 100%);
+  --saas-surface-card-shadow:
+    0 3px 10px -4px rgba(15, 23, 42, 0.08),
+    0 1px 2px rgba(15, 23, 42, 0.04),
+    inset 0 1px 0 #ffffff;
+
+  --saas-orb-bg: linear-gradient(180deg, #2b2b30 0%, #161619 100%);
+  --saas-orb-fg: #ffffff;
+  --saas-orb-shadow:
+    0 1px 4px rgba(15, 23, 42, 0.18),
+    inset 0 1px 0 rgba(255, 255, 255, 0.18);
+  --saas-orb-shadow-hover:
+    0 3px 8px rgba(15, 23, 42, 0.24),
+    inset 0 1px 0 rgba(255, 255, 255, 0.22);
+}
+
+/* Shared 2.5D Outer Bezel & Inner Card Containers */
+.saas-bezel {
+  background: var(--saas-bezel-bg);
+  border: 1px solid var(--saas-bezel-border);
+  border-radius: 20px;
+  padding: 5px;
+  box-shadow: var(--saas-bezel-shadow);
+  display: flex;
+  flex-direction: column;
+}
+
+.saas-bezel.is-compact {
+  padding: 0;
+  border: none;
+  background: transparent;
+  box-shadow: none;
+}
+
+.saas-bezel-top {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 2px 8px 6px;
+  flex-wrap: wrap;
+}
+
+.saas-panel {
+  background: var(--saas-surface-card-bg);
+  border: 1px solid var(--chrome-border);
+  border-radius: 14px;
+  box-shadow: var(--saas-surface-card-shadow);
+}
+
+/* Shared Reusable 2.5D Composer */
+.saas-composer-root {
+  width: 100%;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+}
+
+.saas-composer-card {
+  width: 100%;
+  min-height: 76px;
+  background: var(--saas-card-bg);
+  border: 1px solid var(--saas-card-border);
+  border-radius: 15px;
+  padding: 12px 12px 9px 15px;
+  box-shadow: var(--saas-card-shadow);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 8px;
+  transition: border-color 0.16s ease, box-shadow 0.16s ease;
+}
+
+.saas-bezel.is-compact .saas-composer-card {
+  min-height: 68px;
+  box-shadow: var(--saas-surface-card-shadow);
+}
+
+.saas-composer-card:focus-within {
+  border-color: var(--saas-card-border-focus);
+  box-shadow: var(--saas-card-shadow-focus);
+}
+
+.saas-composer-textarea {
+  width: 100%;
+  resize: none;
+  border: none;
+  background: transparent;
+  color: var(--text);
+  font-size: 0.84375rem;
+  line-height: 1.5;
+  font-family: inherit;
+  min-height: 22px;
+  overflow-y: auto;
+}
+
+.saas-composer-textarea::placeholder {
+  color: var(--text-3);
+}
+
+.saas-composer-textarea:focus {
+  outline: none;
+}
+
+.saas-composer-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.saas-composer-tools-left,
+.saas-composer-tools-right {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+/* Shared Tight-Fit Borderless Selectors & Ghost Controls */
+.saas-select-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-block-size: 26px;
+  padding: 2px 8px;
+  border-radius: var(--r-circle);
+  color: var(--text-2);
+  cursor: pointer;
+  transition: background-color 0.14s ease, color 0.14s ease;
+}
+
+.saas-select-wrap.is-tray {
+  min-block-size: 24px;
+  padding: 2px 7px;
+  border-radius: 7px;
+}
+
+.saas-select-wrap:hover {
+  background-color: var(--attention-subtle);
+  color: var(--text);
+}
+
+.saas-select-display {
+  font-size: 0.71875rem;
+  font-weight: 500;
+  color: inherit;
+  white-space: nowrap;
+}
+
+.saas-select-chevron {
+  color: var(--text-3);
+  pointer-events: none;
+  flex-shrink: 0;
+}
+
+.saas-native-select-overlay {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+  margin: 0;
+}
+
+.saas-native-select-overlay option {
+  background-color: var(--surface);
+  color: var(--text);
+}
+
+.saas-ghost-icon-btn {
+  min-inline-size: 28px;
+  min-block-size: 28px;
+  border-radius: var(--r-circle);
+  border: none;
+  background: transparent;
+  color: var(--text-2);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background-color 0.14s ease, color 0.14s ease;
+}
+
+.saas-ghost-icon-btn:hover,
+.saas-ghost-icon-btn.is-active {
+  background-color: var(--surface-2);
+  color: var(--text);
+}
+
+.saas-ghost-icon-btn.is-listening {
+  background-color: var(--attention-subtle);
+  color: var(--attention);
+}
+
+/* Shared High-Contrast 2.5D Circular Orb CTA */
+.saas-orb-btn {
+  min-inline-size: 30px;
+  min-block-size: 30px;
+  border-radius: var(--r-circle);
+  border: none;
+  background: var(--saas-orb-bg);
+  color: var(--saas-orb-fg);
+  box-shadow: var(--saas-orb-shadow);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: opacity 0.14s ease, transform 0.14s ease, box-shadow 0.14s ease;
+}
+
+.saas-orb-btn.is-sm {
+  min-inline-size: 28px;
+  min-block-size: 28px;
+}
+
+.saas-orb-btn:hover:not(:disabled) {
+  transform: translateY(-1px);
+  box-shadow: var(--saas-orb-shadow-hover);
+}
+
+.saas-orb-btn:disabled {
+  opacity: 0.48;
+  cursor: not-allowed;
+}
+
+.saas-orb-btn.is-stop {
+  background: var(--surface-3);
+  color: var(--text);
+  border: 1px solid var(--line-strong);
+  box-shadow: none;
+}
+
+/* Shared 2.5D Segmented Switcher Pills */
+.saas-segmented {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  background-color: var(--surface-2);
+  border: 1px solid var(--chrome-border);
+  border-radius: var(--r-md);
+}
+
+.saas-segmented-btn {
+  min-block-size: 26px;
+  padding: 4px 10px;
+  border-radius: 6px;
+  border: none;
+  background: transparent;
+  color: var(--text-2);
+  font-size: 0.71875rem;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background-color 0.14s ease, color 0.14s ease, box-shadow 0.14s ease;
+}
+
+.saas-segmented-btn:hover {
+  color: var(--text);
+}
+
+.saas-segmented-btn.is-active {
+  background: var(--saas-surface-card-bg);
+  color: var(--text);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.2), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+
+:root[data-theme="light"] .saas-segmented-btn.is-active {
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.08);
+}
+
+/* Shared Interactive Chip */
+.saas-chip {
+  min-block-size: 26px;
+  padding: 4px 10px;
+  border-radius: var(--r-circle);
+  border: 1px solid var(--chrome-border);
+  background: var(--saas-surface-card-bg);
+  color: var(--text-2);
+  font-size: 0.6875rem;
+  font-weight: 500;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  cursor: pointer;
+  transition: border-color 0.14s ease, color 0.14s ease, transform 0.12s ease;
+}
+
+.saas-chip:hover {
+  color: var(--text);
+  border-color: var(--line-strong);
+  transform: translateY(-1px);
+}
+
+.saas-select-wrap:has(:focus-visible),
+.saas-ghost-icon-btn:focus-visible,
+.saas-orb-btn:focus-visible,
+.saas-segmented-btn:focus-visible,
+.saas-chip:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+@media (forced-colors: active) {
+  .saas-bezel,
+  .saas-composer-card,
+  .saas-panel,
+  .saas-orb-btn,
+  .saas-chip {
+    border: 1px solid ButtonText;
+    box-shadow: none;
+  }
+}
