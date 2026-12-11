@@ -1,6 +1,6 @@
 import React from 'react';
 import { motion } from 'framer-motion';
-import { Globe, Columns2, MessageSquare, CircleUser } from 'lucide-react';
+import { Globe, Columns2, CircleUser } from 'lucide-react';
 import { useBrowserStore } from '../../store/useBrowserStore';
 import { CaruleMark } from '../common/CaruleMark';
 import type { SidebarProps, ActivePage } from '../../types';
@@ -26,11 +26,6 @@ export const Sidebar: React.FC<SidebarProps> = ({ className = '' }) => {
       id: 'multi-browser',
       label: 'Browser Multitasking Agentic Page',
       icon: <Columns2 size={18} strokeWidth={1.8} />,
-    },
-    {
-      id: 'ai-chat',
-      label: 'AI Chat Interface',
-      icon: <MessageSquare size={18} strokeWidth={1.8} />,
     },
   ];
 

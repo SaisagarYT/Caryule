@@ -894,10 +894,6 @@ export const AIChatSidebar: React.FC = () => {
                       setActiveRunId(linkedRun.id);
                       setActivePage('multi-browser');
                     }}
-                    onOpenConsole={() => {
-                      setActiveRunId(linkedRun.id);
-                      setActivePage('ai-chat');
-                    }}
                     onVerifyLive={(goal) =>
                       void launchGoalRun(goal, contextName || 'Live Browser Verification', true)
                     }

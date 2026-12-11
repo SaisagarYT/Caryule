@@ -1,4 +1,4 @@
-export type ActivePage = 'single-browser' | 'multi-browser' | 'ai-chat' | 'profile';
+export type ActivePage = 'single-browser' | 'multi-browser' | 'profile';
 
 export * from './agent';
 

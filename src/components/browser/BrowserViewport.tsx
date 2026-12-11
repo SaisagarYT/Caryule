@@ -12,7 +12,6 @@ import './BrowserViewport.css';
 
 const SearchResultsView = lazy(() => import('./SearchResultsView'));
 const MultiBrowserPage = lazy(() => import('../pages/MultiBrowserPage'));
-const AIChatPage = lazy(() => import('../pages/AIChatPage'));
 const ProfilePage = lazy(() => import('../pages/ProfilePage'));
 
 export const BrowserViewport: React.FC<BrowserViewportProps> = ({
@@ -91,8 +90,6 @@ export const BrowserViewport: React.FC<BrowserViewportProps> = ({
     switch (activePage) {
       case 'multi-browser':
         return <MultiBrowserPage />;
-      case 'ai-chat':
-        return <AIChatPage />;
       case 'profile':
         return <ProfilePage />;
       case 'single-browser':

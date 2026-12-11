@@ -10,7 +10,6 @@ import {
   Check,
   Download,
   Columns2,
-  Terminal,
   Globe,
   Layers,
   ShieldAlert,
@@ -25,7 +24,6 @@ export interface ConcurrentRunViewProps {
   run: TaskRun;
   onOpenUrl: (url: string, title?: string) => void;
   onOpenSplitView: () => void;
-  onOpenConsole: () => void;
   onVerifyLive?: (goal: string) => void;
 }
 
@@ -75,7 +73,6 @@ export const ConcurrentRunView: React.FC<ConcurrentRunViewProps> = ({
   run,
   onOpenUrl,
   onOpenSplitView,
-  onOpenConsole,
   onVerifyLive,
 }) => {
   const [isTreeExpanded, setIsTreeExpanded] = useState(
@@ -414,15 +411,6 @@ export const ConcurrentRunView: React.FC<ConcurrentRunViewProps> = ({
             >
               <Download size={11} />
               <span>Export</span>
-            </button>
-            <button
-              type="button"
-              className="crv-mini-btn"
-              onClick={onOpenConsole}
-              title="Open full table & benchmark timeline in Agent Console"
-            >
-              <Terminal size={11} />
-              <span>Console</span>
             </button>
             <button
               type="button"
