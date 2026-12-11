@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { Bot, RotateCcw, Workflow, X } from 'lucide-react';
+import { ChevronRight, RotateCcw, X } from 'lucide-react';
 import { CaruleMark } from '../common/CaruleMark';
 import { useBrowserStore } from '../../store/useBrowserStore';
 import { useAgentStore } from '../../store/useAgentStore';
@@ -94,13 +94,13 @@ export const MultiBrowserPage: React.FC = () => {
 
   return (
     <div className="ex-screen-shell">
-      {/* Minimal Header Chrome */}
+      {/* Minimal Breadcrumb Header Chrome */}
       <header className="ex-topbar">
-        <div className="ex-topbar-left">
-          <Workflow size={14} className="text-[var(--text-2)]" />
-          <span className="ex-topbar-title">Orchestrator</span>
-          <span className="ex-topology-pill">{topologyLabel}</span>
-        </div>
+        <nav className="ex-topbar-left" aria-label="Breadcrumb">
+          <span className="ex-topbar-crumb">Orchestrator</span>
+          <ChevronRight size={13} className="text-[var(--text-3)]" aria-hidden="true" />
+          <span className="ex-topbar-title">{topologyLabel}</span>
+        </nav>
 
         <div className="ex-topbar-right">
           {!activeRun && runs.length > 0 && (
@@ -167,24 +167,33 @@ export const MultiBrowserPage: React.FC = () => {
                 <>
                   {activeRun.subTasks.length > 1 && (
                     <>
-                      <div className="ex-orchestrator-node">
-                        <div className="ex-orchestrator-head">
-                          <div className="flex items-center gap-1.5">
-                            <Bot size={13} className="text-[var(--attention)]" />
-                            <span>Orchestrator Agent</span>
-                          </div>
-                          <span>
-                            {activeSpace.name} · {activeRun.subTasks.length} workers
+                      <div className="saas-tray ex-orchestrator-tray">
+                        <div className="saas-tray-header">
+                          <span className="saas-kicker saas-metric-num">
+                            Orchestrator Agent · {activeSpace.name} · {activeRun.subTasks.length} workers
                           </span>
                         </div>
-                        <div className="ex-orchestrator-goal" title={activeRun.goal}>
-                          {activeRun.goal}
+                        <div className="saas-tray-card ex-orchestrator-goal-card">
+                          <div className="ex-orchestrator-goal" title={activeRun.goal}>
+                            {activeRun.goal}
+                          </div>
                         </div>
                       </div>
 
-                      <div className="ex-spine-connector" aria-hidden="true">
-                        <span className="ex-spine-stem" />
-                        <span className="ex-spine-bar" />
+                      <div
+                        className={`ex-flow-connector is-fanout ${
+                          activeRun.subTasks.length === 2
+                            ? 'cols-2'
+                            : activeRun.subTasks.length === 3
+                            ? 'cols-3'
+                            : 'cols-4'
+                        }`}
+                        aria-hidden="true"
+                      >
+                        <span className="ex-flow-stem" />
+                        <div className="ex-flow-arms">
+                          {activeRun.subTasks.length % 2 === 1 && <span className="ex-flow-center-arm" />}
+                        </div>
                       </div>
                     </>
                   )}
@@ -208,9 +217,24 @@ export const MultiBrowserPage: React.FC = () => {
                     ))}
                   </div>
 
-                  <div className="ex-spine-connector is-merge" aria-hidden="true">
-                    <span className="ex-spine-bar" />
-                    <span className="ex-spine-stem" />
+                  <div
+                    className={`ex-flow-connector is-merge ${
+                      activeRun.subTasks.length <= 1
+                        ? 'cols-1'
+                        : activeRun.subTasks.length === 2
+                        ? 'cols-2'
+                        : activeRun.subTasks.length === 3
+                        ? 'cols-3'
+                        : 'cols-4'
+                    }`}
+                    aria-hidden="true"
+                  >
+                    {activeRun.subTasks.length > 1 && (
+                      <div className="ex-flow-arms">
+                        {activeRun.subTasks.length % 2 === 1 && <span className="ex-flow-center-arm" />}
+                      </div>
+                    )}
+                    <span className="ex-flow-stem" />
                   </div>
 
                   <EndSummaryCard run={activeRun} />

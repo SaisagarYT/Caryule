@@ -1,80 +1,93 @@
 import React, { useState } from 'react';
-import { Check, ChevronDown, ChevronUp, Copy, Download, Sparkles } from 'lucide-react';
 import type { TaskRun } from '../../types/agent';
 
 interface EndSummaryCardProps {
   run: TaskRun;
 }
 
-export const EndSummaryCard: React.FC<EndSummaryCardProps> = ({ run }) => {
-  const [copied, setCopied] = useState(false);
-  const [showTable, setShowTable] = useState(false);
+type SummaryTab = 'summary' | 'table';
 
-  const handleCopy = () => {
-    if (!run.aggregatedResult?.markdown) return;
-    navigator.clipboard?.writeText(run.aggregatedResult.markdown);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 1500);
-  };
+export const EndSummaryCard: React.FC<EndSummaryCardProps> = ({ run }) => {
+  const [activeTab, setActiveTab] = useState<SummaryTab>('summary');
+  const [exported, setExported] = useState(false);
 
   const handleExport = () => {
-    if (!run.aggregatedResult?.markdown) return;
-    const blob = new Blob([run.aggregatedResult.markdown], {
-      type: 'text/markdown;charset=utf-8',
-    });
+    const fallbackMd = `# ${run.goal}\n\n${run.subTasks
+      .map((s) => `- **${s.contextId} (${s.targetApp})**: ${s.extractedSummary || s.currentAction}`)
+      .join('\n')}`;
+    const content = run.aggregatedResult?.markdown || fallbackMd;
+
+    navigator.clipboard?.writeText(content);
+    const blob = new Blob([content], { type: 'text/markdown;charset=utf-8' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
     a.download = `carule-summary-${run.id}.md`;
     a.click();
     URL.revokeObjectURL(url);
+    setExported(true);
+    setTimeout(() => setExported(false), 1600);
   };
 
+  const hasTable = Boolean(run.aggregatedResult?.table);
+  const summaryLines =
+    run.aggregatedResult?.bullets && run.aggregatedResult.bullets.length > 0
+      ? run.aggregatedResult.bullets
+      : run.aggregatedResult?.summary
+      ? [run.aggregatedResult.summary]
+      : [];
+
   return (
-    <section className="ex-summary-card" aria-label="End Summary Agent">
-      <div className="ex-summary-head">
-        <div className="flex items-center gap-2">
-          <Sparkles size={14} className="text-[var(--attention)]" />
-          <span className="ex-summary-title">End Summary Agent</span>
+    <section className="saas-tray ex-summary-tray" aria-label="End Summary Agent">
+      {/* Top Tray Header Strip */}
+      <div className="saas-tray-header ex-summary-tray-head">
+        <span className="saas-kicker">End Summary Agent</span>
+
+        <div className="ex-summary-head-right">
           {run.metrics && (
-            <span className="ex-summary-badge">
-              {run.metrics.speedupPercent > 0
-                ? `${run.metrics.speedupPercent}% faster · `
-                : ''}
-              {run.subTasks.length} workers · {run.metrics.totalSteps} steps
+            <span className="saas-kicker saas-metric-num ex-summary-metrics">
+              {run.metrics.speedupPercent > 0 ? `${run.metrics.speedupPercent}% FASTER · ` : ''}
+              {run.subTasks.length} WORKERS
             </span>
           )}
-        </div>
 
-        {run.aggregatedResult && (
-          <div className="flex items-center gap-1.5">
-            {run.aggregatedResult.table && (
+          {run.aggregatedResult && (
+            <div className="saas-segmented ex-summary-tabs" role="group" aria-label="Summary view">
               <button
                 type="button"
-                className="ex-summary-btn"
-                aria-expanded={showTable}
-                onClick={() => setShowTable((v) => !v)}
+                className={`saas-segmented-btn ${activeTab === 'summary' ? 'is-active' : ''}`}
+                aria-pressed={activeTab === 'summary'}
+                onClick={() => setActiveTab('summary')}
               >
-                <span>Table</span>
-                {showTable ? <ChevronUp size={12} /> : <ChevronDown size={12} />}
+                Summary
               </button>
-            )}
-            <button type="button" className="ex-summary-btn" onClick={handleCopy}>
-              {copied ? <Check size={12} /> : <Copy size={12} />}
-              <span>{copied ? 'Copied' : 'Copy'}</span>
-            </button>
-            <button type="button" className="ex-summary-btn" onClick={handleExport}>
-              <Download size={12} />
-              <span>.md</span>
-            </button>
-          </div>
-        )}
+              {hasTable && (
+                <button
+                  type="button"
+                  className={`saas-segmented-btn ${activeTab === 'table' ? 'is-active' : ''}`}
+                  aria-pressed={activeTab === 'table'}
+                  onClick={() => setActiveTab('table')}
+                >
+                  Table
+                </button>
+              )}
+              <button
+                type="button"
+                className="saas-segmented-btn"
+                onClick={handleExport}
+                title="Download Markdown & copy to clipboard"
+              >
+                {exported ? 'Exported' : 'Export'}
+              </button>
+            </div>
+          )}
+        </div>
       </div>
 
-      {run.aggregatedResult ? (
-        <div className="ex-summary-body">
-          <p className="ex-summary-text">{run.aggregatedResult.summary}</p>
-          {showTable && run.aggregatedResult.table && (
+      {/* Crisp Elevated Inner Summary Card */}
+      <div className="saas-tray-card ex-summary-inner-card">
+        {run.aggregatedResult ? (
+          activeTab === 'table' && run.aggregatedResult.table ? (
             <div className="ex-summary-table-wrap">
               <table className="ex-summary-table">
                 <thead>
@@ -97,13 +110,19 @@ export const EndSummaryCard: React.FC<EndSummaryCardProps> = ({ run }) => {
                 </tbody>
               </table>
             </div>
-          )}
-        </div>
-      ) : (
-        <p className="ex-summary-pending">
-          Collecting isolated outputs across {run.subTasks.length} agent workers...
-        </p>
-      )}
+          ) : (
+            <ul className="ex-summary-bullets">
+              {summaryLines.map((line, i) => (
+                <li key={i}>{line}</li>
+              ))}
+            </ul>
+          )
+        ) : (
+          <p className="ex-summary-pending">
+            Collecting isolated outputs across {run.subTasks.length} agent workers...
+          </p>
+        )}
+      </div>
     </section>
   );
 };

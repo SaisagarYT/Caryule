@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
-  Eye,
+  Video,
   MoreHorizontal,
   Play,
   Square,
@@ -8,7 +8,6 @@ import {
   Coins,
   Film,
   Terminal,
-  GitBranch,
 } from 'lucide-react';
 import type { SubTask, TaskPhase } from '../../types/agent';
 
@@ -43,6 +42,14 @@ const getDisplayState = (sub: SubTask): { label: string; tone: string } => {
   if (isSearch) return { label: 'Searching', tone: 'searching' };
   return { label: 'Processing', tone: 'processing' };
 };
+
+const MATRIX_COLS = 6;
+const MATRIX_ROWS = 6;
+const COLUMN_PROFILES = [
+  [2, 4, 3, 5, 2, 4],
+  [3, 2, 5, 3, 4, 3],
+  [2, 3, 2, 4, 5, 3],
+];
 
 export const AgentCard: React.FC<AgentCardProps> = ({
   subTask,
@@ -83,7 +90,8 @@ export const AgentCard: React.FC<AgentCardProps> = ({
   const shortHost = (() => {
     try {
       if (subTask.targetUrl.startsWith('carule://')) {
-        return subTask.targetApp || 'Search';
+        const q = new URL(subTask.targetUrl.replace('carule://', 'https://carule.local/')).searchParams.get('q');
+        return q ? `search · ${q}` : subTask.targetApp || 'search';
       }
       return new URL(subTask.targetUrl).hostname.replace(/^www\./, '');
     } catch {
@@ -91,158 +99,187 @@ export const AgentCard: React.FC<AgentCardProps> = ({
     }
   })();
 
-  const lastStep = subTask.steps[subTask.steps.length - 1];
+  const profileIdx =
+    subTask.contextId
+      .split('')
+      .reduce((acc, ch) => acc + ch.charCodeAt(0), 0) % COLUMN_PROFILES.length;
+  const colHeights = COLUMN_PROFILES[profileIdx];
+  const progressRatio = Math.max(0, Math.min(1, subTask.progress / 100));
+  const activeCols = Math.ceil(progressRatio * MATRIX_COLS);
+
+  const summaryText =
+    subTask.phase === 'completed' && subTask.extractedSummary
+      ? subTask.extractedSummary
+      : subTask.currentAction;
 
   return (
     <article
-      className={`ex-agent-card ${isWatching ? 'is-watching' : ''} ${compact ? 'is-compact' : ''}`}
+      className={`saas-tray ex-worker-tray ${isWatching ? 'is-watching' : ''} ${
+        compact ? 'is-compact' : ''
+      }`}
       aria-label={`${subTask.targetApp} worker card`}
     >
-      {/* Top State Pill */}
-      <div className="ex-card-top-row">
-        <span className={`ex-state-pill tone-${tone}`}>
-          <span className="ex-state-dot" aria-hidden="true" />
-          <span>{stateLabel}</span>
+      {/* Top Tray Header Strip: ctx-N · APP   [Stage badge] • Status */}
+      <div className="saas-tray-header ex-worker-tray-head">
+        <span className="saas-kicker saas-metric-num ex-worker-kicker" title={`${subTask.contextId} · ${subTask.targetApp}`}>
+          {subTask.contextId} · {subTask.targetApp.toUpperCase()}
         </span>
-        <span className="ex-ctx-tag">
-          {subTask.contextId}
-          {subTask.stage ? ` · S${subTask.stage}` : ''}
-        </span>
-      </div>
 
-      {/* Center Mini-Browser Preview Box */}
-      <div className="ex-mini-browser">
-        <div className="ex-mini-url-bar">
-          <span className="ex-mini-chrome-dots" aria-hidden="true">
-            <i />
-            <i />
-            <i />
-          </span>
-          <span className="ex-mini-url-text" title={subTask.targetUrl}>
-            {shortHost}
+        <div className="ex-worker-head-right">
+          {((subTask.stage && subTask.stage > 1) ||
+            (subTask.handoffFrom && subTask.handoffFrom.length > 0)) && (
+            <span className="ex-stage-pill">
+              Stage {subTask.stage || 2}
+              {subTask.handoffFrom && subTask.handoffFrom.length > 0 ? ' · Handoff' : ''}
+            </span>
+          )}
+          <span className={`ex-worker-status tone-${tone}`}>
+            <span className="ex-worker-status-dot" aria-hidden="true" />
+            <span>{stateLabel}</span>
           </span>
         </div>
+      </div>
 
-        <div className="ex-mini-viewport">
-          {subTask.handoffFrom && subTask.handoffFrom.length > 0 && (
-            <div className="ex-mini-handoff">
-              <GitBranch size={10} />
-              <span>Handoff: {subTask.handoffFrom.join(', ')}</span>
+      {/* Crisp Elevated Inner Card */}
+      <div className="saas-tray-card ex-worker-card-body">
+        <div className="ex-worker-main-row">
+          <div className="ex-worker-copy">
+            <div className="ex-worker-host" title={subTask.targetUrl}>
+              {shortHost}
+            </div>
+            <p className="ex-worker-summary" title={summaryText}>
+              {summaryText}
+            </p>
+          </div>
+
+          {/* Monochrome 6x6 Pixel-Matrix Progress Grid */}
+          <div
+            className="ex-pixel-matrix"
+            role="progressbar"
+            aria-valuenow={subTask.progress}
+            aria-valuemin={0}
+            aria-valuemax={100}
+            aria-label={`${subTask.targetApp} progress ${subTask.progress}%`}
+            title={`${subTask.progress}%`}
+          >
+            {Array.from({ length: MATRIX_COLS }).map((_, colIdx) => {
+              const targetH = colHeights[colIdx];
+              const isColReached = colIdx < activeCols;
+              const filledRows = isColReached
+                ? subTask.phase === 'completed'
+                  ? targetH
+                  : Math.max(1, Math.round(targetH * progressRatio))
+                : 0;
+
+              return (
+                <div key={colIdx} className="ex-pixel-col">
+                  {Array.from({ length: MATRIX_ROWS }).map((__, rowIdx) => {
+                    const rowFromBottom = MATRIX_ROWS - 1 - rowIdx;
+                    const isActive = rowFromBottom < filledRows;
+                    const isGhostBar = !isActive && rowFromBottom < targetH;
+                    return (
+                      <span
+                        key={rowIdx}
+                        className={`ex-pixel-cell ${
+                          isActive ? 'is-on' : isGhostBar ? 'is-ghost' : ''
+                        }`}
+                      />
+                    );
+                  })}
+                </div>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* Bottom Card Controls: watch + ... Menu */}
+        <div className="ex-card-actions" ref={menuRef}>
+          <button
+            type="button"
+            className={`ex-watch-pill ${isWatching ? 'active' : ''}`}
+            aria-pressed={isWatching}
+            onClick={() => onWatch(subTask.id)}
+          >
+            <Video size={13} strokeWidth={1.85} />
+            <span>watch</span>
+          </button>
+
+          <button
+            type="button"
+            className={`ex-dots-btn ${menuOpen ? 'active' : ''}`}
+            aria-label="Agent options menu"
+            aria-expanded={menuOpen}
+            aria-haspopup="menu"
+            onClick={() => setMenuOpen((v) => !v)}
+          >
+            <MoreHorizontal size={14} />
+          </button>
+
+          {menuOpen && (
+            <div className="ex-node-menu" role="menu" aria-label="Worker menu">
+              <button
+                type="button"
+                role="menuitem"
+                className="ex-node-menu-item"
+                onClick={() => {
+                  onToggleStartStop(subTask);
+                  setMenuOpen(false);
+                }}
+              >
+                {isRunning ? <Square size={13} /> : <Play size={13} />}
+                <span>Stop / Start</span>
+              </button>
+              <button
+                type="button"
+                role="menuitem"
+                className="ex-node-menu-item"
+                onClick={() => {
+                  onInspectSection(subTask.id, 'plan');
+                  setMenuOpen(false);
+                }}
+              >
+                <ListChecks size={13} />
+                <span>Plan of action</span>
+              </button>
+              <button
+                type="button"
+                role="menuitem"
+                className="ex-node-menu-item"
+                onClick={() => {
+                  onInspectSection(subTask.id, 'tokens');
+                  setMenuOpen(false);
+                }}
+              >
+                <Coins size={13} />
+                <span>Tokens used</span>
+              </button>
+              <button
+                type="button"
+                role="menuitem"
+                className="ex-node-menu-item"
+                onClick={() => {
+                  onInspectSection(subTask.id, 'recording');
+                  setMenuOpen(false);
+                }}
+              >
+                <Film size={13} />
+                <span>Recording</span>
+              </button>
+              <button
+                type="button"
+                role="menuitem"
+                className="ex-node-menu-item"
+                onClick={() => {
+                  onInspectSection(subTask.id, 'logs');
+                  setMenuOpen(false);
+                }}
+              >
+                <Terminal size={13} />
+                <span>Logs</span>
+              </button>
             </div>
           )}
-          <div className="ex-mini-activity">
-            {subTask.phase === 'completed' && subTask.extractedSummary
-              ? subTask.extractedSummary
-              : subTask.currentAction}
-          </div>
-          {lastStep?.mmid && (
-            <code className="ex-mini-mmid">target {lastStep.mmid}</code>
-          )}
         </div>
-
-        <div className="ex-mini-status-row">
-          <div className="ex-mini-progress-track">
-            <div
-              className="ex-mini-progress-fill"
-              style={{ width: `${Math.max(6, subTask.progress)}%` }}
-            />
-          </div>
-          <span className={`ex-mini-live-dot tone-${tone}`} aria-hidden="true" />
-        </div>
-      </div>
-
-      {/* Bottom Prompting Pill */}
-      <div className="ex-prompting-pill" title={subTask.title}>
-        {subTask.title}
-      </div>
-
-      {/* Card Footer: watch + ... Menu */}
-      <div className="ex-card-actions" ref={menuRef}>
-        <button
-          type="button"
-          className={`ex-watch-btn ${isWatching ? 'active' : ''}`}
-          aria-pressed={isWatching}
-          onClick={() => onWatch(subTask.id)}
-        >
-          <Eye size={13} />
-          <span>watch</span>
-        </button>
-
-        <button
-          type="button"
-          className={`ex-menu-btn ${menuOpen ? 'active' : ''}`}
-          aria-label="Agent options menu"
-          aria-expanded={menuOpen}
-          aria-haspopup="menu"
-          onClick={() => setMenuOpen((v) => !v)}
-        >
-          <MoreHorizontal size={14} />
-        </button>
-
-        {menuOpen && (
-          <div className="ex-node-menu" role="menu" aria-label="Worker menu">
-            <button
-              type="button"
-              role="menuitem"
-              className="ex-node-menu-item"
-              onClick={() => {
-                onToggleStartStop(subTask);
-                setMenuOpen(false);
-              }}
-            >
-              {isRunning ? <Square size={13} /> : <Play size={13} />}
-              <span>Stop / Start</span>
-            </button>
-            <button
-              type="button"
-              role="menuitem"
-              className="ex-node-menu-item"
-              onClick={() => {
-                onInspectSection(subTask.id, 'plan');
-                setMenuOpen(false);
-              }}
-            >
-              <ListChecks size={13} />
-              <span>Plan of action</span>
-            </button>
-            <button
-              type="button"
-              role="menuitem"
-              className="ex-node-menu-item"
-              onClick={() => {
-                onInspectSection(subTask.id, 'tokens');
-                setMenuOpen(false);
-              }}
-            >
-              <Coins size={13} />
-              <span>Tokens used</span>
-            </button>
-            <button
-              type="button"
-              role="menuitem"
-              className="ex-node-menu-item"
-              onClick={() => {
-                onInspectSection(subTask.id, 'recording');
-                setMenuOpen(false);
-              }}
-            >
-              <Film size={13} />
-              <span>Recording</span>
-            </button>
-            <button
-              type="button"
-              role="menuitem"
-              className="ex-node-menu-item"
-              onClick={() => {
-                onInspectSection(subTask.id, 'logs');
-                setMenuOpen(false);
-              }}
-            >
-              <Terminal size={13} />
-              <span>Logs</span>
-            </button>
-          </div>
-        )}
       </div>
     </article>
   );
