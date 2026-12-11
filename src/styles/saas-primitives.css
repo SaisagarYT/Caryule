@@ -3,18 +3,21 @@
    ========================================================================== */
 
 :root {
-  --saas-bezel-bg: #181a21;
-  --saas-bezel-border: rgba(255, 255, 255, 0.095);
-  --saas-bezel-shadow: 0 6px 20px -6px rgba(0, 0, 0, 0.42);
+  --saas-bezel-bg: #151518;
+  --saas-bezel-border: rgba(255, 255, 255, 0.08);
+  --saas-bezel-shadow: 0 4px 14px -4px rgba(0, 0, 0, 0.34);
 
-  --saas-card-bg: #121318;
-  --saas-card-border: rgba(255, 255, 255, 0.08);
+  --saas-card-bg: #1c1c20;
+  --saas-card-border: rgba(255, 255, 255, 0.075);
   --saas-card-border-focus: rgba(255, 255, 255, 0.18);
-  --saas-card-shadow: none;
-  --saas-card-shadow-focus: 0 0 0 1px rgba(255, 255, 255, 0.06);
+  --saas-card-shadow: 0 1px 2px rgba(0, 0, 0, 0.24);
+  --saas-card-shadow-focus: 0 0 0 1px rgba(255, 255, 255, 0.08);
 
-  --saas-surface-card-bg: #1b1d24;
-  --saas-surface-card-shadow: 0 1px 3px rgba(0, 0, 0, 0.22);
+  --saas-surface-card-bg: #1b1b1f;
+  --saas-surface-card-shadow: 0 1px 2px rgba(0, 0, 0, 0.22);
+
+  --saas-tray-bg: #151518;
+  --saas-tray-border: rgba(255, 255, 255, 0.075);
 
   --saas-orb-bg: var(--composer-orb);
   --saas-orb-fg: var(--composer-on-orb);
@@ -23,37 +26,69 @@
 }
 
 :root[data-theme="light"] {
-  --saas-bezel-bg: linear-gradient(180deg, #f2f4f8 0%, #eaeef4 100%);
-  --saas-bezel-border: #d1d7e2;
-  --saas-bezel-shadow:
-    0 6px 16px -6px rgba(15, 23, 42, 0.08),
-    0 1px 3px rgba(15, 23, 42, 0.04),
-    inset 0 1px 0 rgba(255, 255, 255, 0.92);
+  --saas-bezel-bg: #f4f5f6;
+  --saas-bezel-border: rgba(0, 0, 0, 0.065);
+  --saas-bezel-shadow: 0 2px 8px -2px rgba(0, 0, 0, 0.05);
 
   --saas-card-bg: #ffffff;
-  --saas-card-border: #cdd4df;
-  --saas-card-border-focus: #aeb6c4;
-  --saas-card-shadow:
-    0 1px 2px rgba(15, 23, 42, 0.04),
-    inset 0 1px 0 #ffffff;
-  --saas-card-shadow-focus:
-    0 1px 2px rgba(15, 23, 42, 0.04),
-    0 0 0 2px rgba(24, 24, 27, 0.07);
+  --saas-card-border: rgba(0, 0, 0, 0.065);
+  --saas-card-border-focus: rgba(0, 0, 0, 0.18);
+  --saas-card-shadow: 0 1px 2px rgba(0, 0, 0, 0.03);
+  --saas-card-shadow-focus: 0 1px 3px rgba(0, 0, 0, 0.04), 0 0 0 2px rgba(20, 20, 22, 0.06);
 
-  --saas-surface-card-bg: linear-gradient(180deg, #ffffff 0%, #f8f9fc 100%);
-  --saas-surface-card-shadow:
-    0 3px 10px -4px rgba(15, 23, 42, 0.08),
-    0 1px 2px rgba(15, 23, 42, 0.04),
-    inset 0 1px 0 #ffffff;
+  --saas-surface-card-bg: #ffffff;
+  --saas-surface-card-shadow: 0 1px 2px rgba(0, 0, 0, 0.03);
 
-  --saas-orb-bg: linear-gradient(180deg, #2b2b30 0%, #161619 100%);
+  --saas-tray-bg: #f4f5f6;
+  --saas-tray-border: rgba(0, 0, 0, 0.055);
+
+  --saas-orb-bg: #141416;
   --saas-orb-fg: #ffffff;
-  --saas-orb-shadow:
-    0 1px 4px rgba(15, 23, 42, 0.18),
-    inset 0 1px 0 rgba(255, 255, 255, 0.18);
-  --saas-orb-shadow-hover:
-    0 3px 8px rgba(15, 23, 42, 0.24),
-    inset 0 1px 0 rgba(255, 255, 255, 0.22);
+  --saas-orb-shadow: 0 1px 3px rgba(0, 0, 0, 0.14);
+  --saas-orb-shadow-hover: 0 2px 6px rgba(0, 0, 0, 0.2);
+}
+
+/* Reusable Two-Zone Tray Pattern (Soft Recessed Tray + Crisp Elevated Inner Card) */
+.saas-tray {
+  background-color: var(--saas-tray-bg);
+  border: 1px solid var(--saas-tray-border);
+  border-radius: 16px;
+  padding: 4px;
+  display: flex;
+  flex-direction: column;
+}
+
+.saas-tray-header,
+.saas-tray-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 10px;
+}
+
+.saas-tray-card {
+  background-color: var(--saas-card-bg);
+  border: 1px solid var(--saas-card-border);
+  border-radius: 12px;
+  box-shadow: var(--saas-card-shadow);
+  padding: 12px 14px;
+}
+
+/* Shared Micro-Labels & Tabular Monospace Numerals */
+.saas-kicker {
+  font-size: 0.6875rem;
+  font-weight: 500;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--text-3);
+}
+
+.saas-metric-num {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.025em;
+  color: var(--text);
 }
 
 /* Shared 2.5D Outer Bezel & Inner Card Containers */
@@ -275,28 +310,28 @@
   box-shadow: none;
 }
 
-/* Shared 2.5D Segmented Switcher Pills */
+/* Shared Capsule Segmented Switcher Pills (Weekly | Monthly | Yearly style) */
 .saas-segmented {
   display: inline-flex;
   align-items: center;
   gap: 2px;
   padding: 3px;
-  background-color: var(--surface-2);
-  border: 1px solid var(--chrome-border);
-  border-radius: var(--r-md);
+  background-color: var(--saas-tray-bg);
+  border: 1px solid var(--saas-tray-border);
+  border-radius: var(--r-circle);
 }
 
 .saas-segmented-btn {
   min-block-size: 26px;
-  padding: 4px 10px;
-  border-radius: 6px;
-  border: none;
+  padding: 4px 12px;
+  border-radius: var(--r-circle);
+  border: 1px solid transparent;
   background: transparent;
-  color: var(--text-2);
+  color: var(--text-3);
   font-size: 0.71875rem;
   font-weight: 500;
   cursor: pointer;
-  transition: background-color 0.14s ease, color 0.14s ease, box-shadow 0.14s ease;
+  transition: background-color 0.14s ease, color 0.14s ease, border-color 0.14s ease, box-shadow 0.14s ease;
 }
 
 .saas-segmented-btn:hover {
@@ -304,13 +339,15 @@
 }
 
 .saas-segmented-btn.is-active {
-  background: var(--saas-surface-card-bg);
+  background: var(--saas-card-bg);
+  border-color: var(--saas-card-border);
   color: var(--text);
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.2), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  font-weight: 600;
+  box-shadow: var(--saas-card-shadow);
 }
 
 :root[data-theme="light"] .saas-segmented-btn.is-active {
-  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.08);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
 }
 
 /* Shared Interactive Chip */
