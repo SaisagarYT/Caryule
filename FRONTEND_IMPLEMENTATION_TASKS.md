@@ -25,35 +25,35 @@
 ---
 
 ## Phase 2: Global HITL Guardrail, Obstacle & URL-Policy Modal
-- [ ] **Build `GuardrailModal`** (`src/components/modals/GuardrailModal.tsx` & `.css`)
+- [x] **Build `GuardrailModal`** (`src/components/modals/GuardrailModal.tsx` & `.css`)
   - Use native `<dialog>` with `.showModal()` / `.close()`, `Escape` handling, and clear focus management.
   - Support 3 intercept types matching the security architecture:
     1. **Sensitive Action (`guardrails.service.js`)**: Payment/checkout, form submission, account mutation, destructive delete — display subtask ID, domain verification badge, `mmid` element selector & payload preview, and risk badge.
     2. **Obstacle (`obstacle.service.js`)**: CAPTCHA, 2FA, popup, or login required — allow user manual takeover or retry.
     3. **URL Policy Block (`url-policy.js`)**: SSRF / loopback / restricted destination alert.
   - Actions: **Approve Once**, **Take Manual Control**, and **Reject & Abort Task**.
-- [ ] **Mount & wire modal cleanly in [src/components/layout/AppShell.tsx](src/components/layout/AppShell.tsx)**
+- [x] **Mount & wire modal cleanly in [src/components/layout/AppShell.tsx](src/components/layout/AppShell.tsx)**
   - Render active pending HITL/obstacle items automatically without disrupting `SlidingTitleBar` (`z-index` safe via native top-layer `<dialog>`).
 
 ---
 
 ## Phase 3: Upgrade Browser Copilot Drawer (`AIChatSidebar`)
-- [ ] **Supervisory Goal Decomposition & Concurrent Task Tree** in [src/components/browser/AIChatSidebar.tsx](src/components/browser/AIChatSidebar.tsx) & `.css`
-  - Keep clean unboxed Antigravity editorial response styling and stepped bottom prompt shelf.
-  - Add collapsible **Concurrent Subtasks** tracker inside active/completed turns showing parallel subtasks (`ctx-1`, `ctx-2`, ...), current Tri-Agent phase (`Planner` / `Browser` / `Critique` / `Recovery`), `mmid` action chips (`click [#14]`, `type [#7]`, `extract`), and per-subtask Pause / Resume / Cancel triggers.
-- [ ] **Cross-Session Aggregated Result Card**
-  - Render unified synthesis across concurrent agents (summary bullets + compact structured table/links + citations) with Copy & Export actions.
-- [ ] **Interactive `[Edit]` Element Grounding Mode**
-  - Make the bottom toolbar `[Edit]` crosshair toggle open an inline DOM target selector / simulated element picker preview (`tag.class #mmid`) that attaches element context chips into the prompt card.
+- [x] **Supervisory Goal Decomposition & Concurrent Task Tree** in [src/components/browser/AIChatSidebar.tsx](src/components/browser/AIChatSidebar.tsx), `ConcurrentRunView.tsx`, & `.css`
+  - Sync turns directly with `useAgentStore` + `agentApi.ts` (`executeGoal`, `pauseSubTask`, `resumeSubTask`, `cancelSubTask`) and unify run history in the session switcher.
+  - Keep `fast_qa` & `navigate` responses ultra-clean (Antigravity editorial prose + optional `"Verify Live in Browser"` escalation); render the collapsible **Concurrent Subtasks** tracker for `multi_task_web` runs showing parallel workers (`ctx-1`, `ctx-2`, ...), Tri-Agent phases (`Planner` / `Browser` / `Recovery` / `Critique`), `mmid` action chips, per-subtask Pause / Resume / Cancel controls, and direct **"Open Tab"** / **"Split View"** jumps.
+- [x] **Drawer-Adapted Aggregated Result Card**
+  - Render unified synthesis tailored for the slim `290px–380px` drawer (summary bullets + compact stacked key-value worker cards + citations), with Copy Markdown, Export `.md`, and `"Open Full Table in Console"` jump to `AIChatPage`.
+- [x] **Interactive `[Edit]` Target Scope Selector**
+  - Make the bottom toolbar `[Edit]` crosshair toggle open an honest inline Target Scope & `#mmid` / CSS selector picker grounded to the active tab, attaching removable target chips synced to `useAgentStore.selectedElementTarget`.
 
 ---
 
 ## Phase 4: Upgrade Split Workspace (`MultiBrowserPage`) & Command Console (`AIChatPage`)
-- [ ] **Upgrade `MultiBrowserPage` to Concurrent Multi-Context Monitor** ([src/components/pages/MultiBrowserPage.tsx](src/components/pages/MultiBrowserPage.tsx) & `.css`)
+- [x] **Upgrade `MultiBrowserPage` to Concurrent Multi-Context Monitor** ([src/components/pages/MultiBrowserPage.tsx](src/components/pages/MultiBrowserPage.tsx) & `.css`)
   - Support `50 / 50`, `70 / 30`, `30 / 70`, and **`2 × 2` Quad Grid** (up to 4 isolated `BrowserContext` panes).
   - Add a **Per-Pane Agent Shelf**: assigned Subtask title, isolated context/space badge (`ctx-1`, `Work`), Tri-Agent status pill, Pause/Stop button, and toggleable live `mmid` step drawer per pane.
   - Add a collapsible **Unified Aggregation & Comparison Drawer** compiling extracted outputs across all active panes into structured comparison tables + Markdown export.
-- [ ] **Upgrade `AIChatPage` to Full-Page Supervisor Console & Session Archive** ([src/components/pages/AIChatPage.tsx](src/components/pages/AIChatPage.tsx) & `.css`)
+- [x] **Upgrade `AIChatPage` to Full-Page Supervisor Console & Session Archive** ([src/components/pages/AIChatPage.tsx](src/components/pages/AIChatPage.tsx) & `.css`)
   - Left column: persisted **Session History** + searchable **Knowledge Entities** archive.
   - Center workspace: high-level goal submission, **Parallel Execution Lane Timeline** visualizing concurrent vs. sequential duration savings, aggregated answer/code blocks, and `.md` export.
   - Right/bottom inspector: live `TaskStep` audit log, `TokenManager` usage meter, URL policy status, and benchmark readout.
@@ -61,11 +61,11 @@
 ---
 
 ## Phase 5: Spaces, Security Vault, Backend Settings (`ProfilePage`), Code-Splitting & Final Verification
-- [ ] **Upgrade `ProfilePage` for Spaces, Security Vault, Backend Config & Benchmarks** ([src/components/pages/ProfilePage.tsx](src/components/pages/ProfilePage.tsx) & `.css`)
+- [x] **Upgrade `ProfilePage` for Spaces, Security Vault, Backend Config & Benchmarks** ([src/components/pages/ProfilePage.tsx](src/components/pages/ProfilePage.tsx) & `.css`)
   - **Multi-Identity Spaces Manager**: Create/select/switch isolated spaces (`Default`, `Work`, `Personal`, `Research`).
   - **Security & Guardrails Panel**: SSRF/loopback protection toggle, HITL rule sensitivity (`Payments & Submits`, `All External Mutations`), and `@infisical/sdk` Vault status card (no plaintext credentials shown).
   - **Backend & LLM Settings**: Endpoint URL (`http://localhost:8000`), OpenRouter (`Llama 3.3`) config status, **Simulation vs. Live Backend** mode toggle, and Benchmark Evaluation Export (`JSON` / `CSV`).
-- [ ] **Bundle Optimization & Code-Splitting**
+- [x] **Bundle Optimization & Code-Splitting**
   - Lazy-load secondary views (`MultiBrowserPage`, `AIChatPage`, `ProfilePage`, `SearchResultsView`) via `React.lazy` + `Suspense` in [BrowserViewport.tsx](src/components/browser/BrowserViewport.tsx) / [MultiBrowserPage.tsx](src/components/pages/MultiBrowserPage.tsx) to keep the initial chunk lean.
 - [ ] **Final Verification & Cleanup**
   - Verify `npm run build` (`tsc && vite build`), check dark/light mode, HITL modal, concurrent simulation across `AIChatSidebar`, `MultiBrowserPage` (`2×2`), `AIChatPage`, and `ProfilePage` in Chromium/Electron, commit cleanly, and **delete this temporary `.md` file**.
