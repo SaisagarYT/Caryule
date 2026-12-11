@@ -94,22 +94,21 @@
   border-radius: 11px;
   background-color: var(--surface-2);
   border: 1px solid var(--chrome-border);
-  box-shadow: var(--shadow-raised);
   z-index: 1;
   pointer-events: none;
 }
 
-/* Liquid Left Accent Indicator Bar: Flush against outer left edge of the 56px rail (Option A & B) */
+/* Liquid Left Accent Indicator Bar: Cleanly centered vertically & clear of x=0 edge */
 .sidebar-active-bar {
   position: absolute;
-  left: -9px;
-  top: 50%;
-  transform: translateY(-50%);
+  left: -6px;
+  top: 0;
+  bottom: 0;
+  margin: auto 0;
   width: 3px;
-  height: 20px;
-  border-radius: 0 3px 3px 0;
+  height: 18px;
+  border-radius: 9999px;
   background-color: var(--attention);
-  box-shadow: 0 0 8px var(--attention-subtle);
   z-index: 2;
   pointer-events: none;
 }

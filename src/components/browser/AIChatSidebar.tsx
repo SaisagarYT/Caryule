@@ -1,6 +1,5 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import * as Select from '@radix-ui/react-select';
 import {
   ChevronDown,
   SquarePen,
@@ -14,7 +13,6 @@ import {
   ThumbsDown,
   RotateCw,
   Paperclip,
-  ArrowUp,
   Check,
   Globe,
   Sparkles,
@@ -22,16 +20,24 @@ import {
   Table2,
   Plus,
   Mic,
-  Square,
   Pause,
   Play,
-  Cpu,
-  Bot,
-  Zap,
   Crosshair,
 } from 'lucide-react';
 import { useBrowserStore } from '../../store/useBrowserStore';
-import type { AgentModel } from '../../types';
+import { useAgentStore } from '../../store/useAgentStore';
+import { useVoiceDictation } from '../../hooks/useVoiceDictation';
+import { ModelSelector } from '../common/ModelSelector';
+import { OrbActionButton } from '../common/OrbActionButton';
+import {
+  cancelSubTask,
+  executeGoal,
+  pauseSubTask,
+  resumeSubTask,
+} from '../../services/agentApi';
+import type { TabChatMessage, TaskRun } from '../../types/agent';
+import { ConcurrentRunView } from './ConcurrentRunView';
+import { TargetScopePicker } from './TargetScopePicker';
 import './AIChatSidebar.css';
 
 interface SourceItem {
@@ -51,61 +57,14 @@ interface ChatMessage {
   id: string;
   role: 'user' | 'assistant';
   text?: string;
+  runId?: string;
+  targetLabel?: string;
   thoughtTime?: string;
   thoughtDetails?: string;
   sources?: SourceItem[];
   sections?: MessageSection[];
   timestamp?: string;
 }
-
-interface ModelOption {
-  value: AgentModel;
-  name: string;
-  shortLabel: string;
-  badge: string;
-  badgeColor: string;
-  description: string;
-  icon: React.FC<{ size?: number; className?: string }>;
-}
-
-const MODEL_OPTIONS: ModelOption[] = [
-  {
-    value: 'magic',
-    name: 'Auto (Magic)',
-    shortLabel: 'Auto',
-    badge: 'Default',
-    badgeColor: 'badge-neutral',
-    description: 'Dynamic intelligence, auto-selects optimal model',
-    icon: Sparkles,
-  },
-  {
-    value: 'in-depth',
-    name: 'Claude 3.5 Sonnet',
-    shortLabel: 'Sonnet 3.5',
-    badge: 'Reasoning',
-    badgeColor: 'badge-violet',
-    description: 'Advanced deep research, web analysis & synthesis',
-    icon: Cpu,
-  },
-  {
-    value: 'holistic',
-    name: 'GPT-4o Omniscient',
-    shortLabel: 'GPT-4o',
-    badge: 'Multimodal',
-    badgeColor: 'badge-sky',
-    description: 'Full workspace context, speed & vision reasoning',
-    icon: Bot,
-  },
-  {
-    value: 'fast',
-    name: 'Claude 3.5 Haiku',
-    shortLabel: 'Haiku 3.5',
-    badge: 'Ultra Fast',
-    badgeColor: 'badge-amber',
-    description: 'Instant responses, lightweight page summaries',
-    icon: Zap,
-  },
-];
 
 interface ChatSessionRecord {
   id: string;
@@ -149,24 +108,80 @@ const BotStateIcon: React.FC<{ isRunning: boolean; isPaused: boolean }> = ({ isR
 };
 
 export const AIChatSidebar: React.FC = () => {
-  const { tabs, activeTabId, toggleAIChatSidebar, setActivePage, selectedModel, setSelectedModel } = useBrowserStore();
+  const {
+    tabs,
+    activeTabId,
+    openTab,
+    toggleAIChatSidebar,
+    setActivePage,
+    selectedModel,
+    setSelectedModel,
+  } = useBrowserStore();
+  const {
+    runs,
+    spaces,
+    activeSpaceId,
+    selectedElementTarget,
+    setSelectedElementTarget,
+    setActiveRunId,
+    tabChats,
+    setTabChatThread,
+  } = useAgentStore();
   const activeTab = tabs.find((t) => t.id === activeTabId) || tabs[0];
+  const currentTabId = activeTab?.id || 'tab-1';
+  const tabThread = tabChats[currentTabId];
+  const activeSpace = spaces.find((sp) => sp.id === activeSpaceId) || spaces[0];
 
   const [input, setInput] = useState('');
-  const [isTyping, setIsTyping] = useState(false);
-  const [agentStatus, setAgentStatus] = useState<'idle' | 'running' | 'paused'>('idle');
   const [activeRunningPrompt, setActiveRunningPrompt] = useState<string>('');
-  const [isListening, setIsListening] = useState(false);
-  const [isCustomContext, setIsCustomContext] = useState(false);
-  const [contextName, setContextName] = useState<string>(() => {
-    return activeTab?.title && activeTab.title !== 'New Tab' ? activeTab.title : 'Active Tab';
-  });
   const [showContextPicker, setShowContextPicker] = useState(false);
   const [showSessionsMenu, setShowSessionsMenu] = useState(false);
   const [sessions, setSessions] = useState<ChatSessionRecord[]>([]);
   const [activeSessionId, setActiveSessionId] = useState<string>(() => `session-${Date.now()}`);
-  const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [expandedThoughtId, setExpandedThoughtId] = useState<string | null>(null);
+
+  const defaultTabContext =
+    activeTab?.title && activeTab.title !== 'New Tab' ? activeTab.title : 'Active Tab';
+  const isCustomContext = tabThread?.isCustomContext ?? false;
+  const contextName = isCustomContext ? tabThread?.contextName || defaultTabContext : defaultTabContext;
+  const activeSidebarRunId = tabThread?.activeRunId ?? null;
+  const messages: ChatMessage[] = (tabThread?.messages as ChatMessage[]) || [];
+
+  const setIsCustomContext = (val: boolean) => {
+    setTabChatThread(currentTabId, (prev) => ({
+      ...prev,
+      isCustomContext: val,
+      updatedAt: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+    }));
+  };
+
+  const setContextName = (name: string) => {
+    setTabChatThread(currentTabId, (prev) => ({
+      ...prev,
+      contextName: name,
+      updatedAt: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+    }));
+  };
+
+  const setActiveSidebarRunId = (runId: string | null) => {
+    setTabChatThread(currentTabId, (prev) => ({
+      ...prev,
+      activeRunId: runId,
+      updatedAt: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+    }));
+  };
+
+  const setMessages = (updater: ChatMessage[] | ((prev: ChatMessage[]) => ChatMessage[])) => {
+    setTabChatThread(currentTabId, (prev) => {
+      const prevMsgs = (prev.messages as ChatMessage[]) || [];
+      const nextMsgs = typeof updater === 'function' ? updater(prevMsgs) : updater;
+      return {
+        ...prev,
+        messages: nextMsgs as TabChatMessage[],
+        updatedAt: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+      };
+    });
+  };
   const [expandedResultsId, setExpandedResultsId] = useState<string | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<Record<string, 'up' | 'down'>>({});
@@ -179,32 +194,46 @@ export const AIChatSidebar: React.FC = () => {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const contextPickerRef = useRef<HTMLDivElement>(null);
   const sessionsMenuRef = useRef<HTMLDivElement>(null);
-  const runTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const pendingRunRef = useRef<{
-    query: string;
-    context: string;
-    startTime: number;
-    sources: SourceItem[];
-    isEditMode: boolean;
-  } | null>(null);
-  const recognitionRef = useRef<any>(null);
 
-  // Auto-scroll on new messages
+  const { isListening, toggleListening: toggleVoiceInput } = useVoiceDictation({
+    onTranscript: (transcript) =>
+      setInput((prev) => (prev ? `${prev} ${transcript}` : transcript)),
+    fallbackText: "Show me who's using the keyword in H1, and sort by page load time descending",
+  });
+
+  const activeRun = runs.find((r) => r.id === activeSidebarRunId) || null;
+  const isRunBusy =
+    activeRun?.status === 'running' ||
+    activeRun?.status === 'planning' ||
+    activeRun?.status === 'waiting_hitl';
+  const agentStatus: 'idle' | 'running' | 'paused' =
+    activeRun?.status === 'paused' ? 'paused' : isRunBusy ? 'running' : 'idle';
+  const runningSubTasksCount =
+    activeRun?.subTasks.filter(
+      (s) => s.phase === 'planner' || s.phase === 'browser' || s.phase === 'critique' || s.phase === 'recovery'
+    ).length || 0;
+
+  // Auto-scroll on new messages or run updates
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
-  }, [messages, isTyping]);
+  }, [messages.length, activeRun?.status]);
 
   useEffect(() => {
     const timer = setTimeout(() => textareaRef.current?.focus(), 250);
     return () => clearTimeout(timer);
   }, []);
 
-  // Sync active tab into context name when not manually overridden
+  // Sync active tab into context name when not manually overridden (and clear running indicator on tab switch)
   useEffect(() => {
+    setActiveRunningPrompt('');
     if (!isCustomContext && activeTab?.title && activeTab.title !== 'New Tab') {
-      setContextName(activeTab.title);
+      setTabChatThread(currentTabId, (prev) =>
+        prev.contextName === activeTab.title
+          ? prev
+          : { ...prev, contextName: activeTab.title }
+      );
     }
-  }, [activeTab?.title, isCustomContext]);
+  }, [currentTabId, activeTab?.title, isCustomContext]);
 
   // Close context picker & sessions dropdown on outside click or Escape
   useEffect(() => {
@@ -245,145 +274,7 @@ export const AIChatSidebar: React.FC = () => {
     };
   }, [showContextPicker, showSessionsMenu]);
 
-  // Clean up timer on unmount
-  useEffect(() => {
-    return () => {
-      if (runTimeoutRef.current) clearTimeout(runTimeoutRef.current);
-      if (recognitionRef.current) {
-        try {
-          recognitionRef.current.stop();
-        } catch {
-          // ignore
-        }
-      }
-    };
-  }, []);
-
-  // Format context label from active tab
-  const activeDomain = activeTab?.url
-    ? (() => {
-        try {
-          return new URL(activeTab.url).hostname.replace(/^www\./, '');
-        } catch {
-          return '';
-        }
-      })()
-    : '';
-
-  const contextLabel = activeTab?.title
-    ? activeTab.title.length > 24
-      ? `${activeTab.title.slice(0, 22)}...`
-      : activeTab.title
-    : activeDomain || 'New Tab';
-
-  const completeAssistantTurn = (run: NonNullable<typeof pendingRunRef.current>) => {
-    const { query, context: ctx, startTime, sources: realSources, isEditMode } = run;
-    const elapsed = Math.max(1, Math.round((performance.now() - startTime) / 1000));
-    const isEmailQuery = /email|draft|inbox|reply|mail/i.test(query);
-    const isSummaryQuery = /summar|overview|digest|recap|tldr/i.test(query);
-
-    let introText = '';
-    let sections: MessageSection[] = [];
-
-    if (isEditMode) {
-      introText = `Contextual edit plan prepared for ${ctx}:`;
-      sections = [
-        {
-          title: '1. Targeted element & copy adjustments',
-          bullets: [
-            `Evaluated "${query}" for contextual modifications on ${ctx}.`,
-            'Prepared structured revision suggestions ready to apply to your target section.',
-          ],
-        },
-      ];
-    } else if (isEmailQuery) {
-      introText = `Here's a synthesized overview of relevant communications and drafts based on "${query}":`;
-      sections = [
-        {
-          title: '1. Pending correspondence & follow-up queue',
-          bullets: [
-            `Context analyzed from ${ctx} with prioritized reply drafts.`,
-            'Outlined clear, courteous acknowledgments aligned with your current project tone and milestones.',
-            'Flagged high-priority action items ready for your one-click review and dispatch.',
-          ],
-        },
-      ];
-    } else if (isSummaryQuery) {
-      introText = `Here is a structured executive summary of the content in ${ctx}:`;
-      sections = [
-        {
-          title: '1. Core takeaways & key findings',
-          bullets: [
-            `Primary topic: Identified central arguments and data points from ${ctx}.`,
-            'Key takeaways organized for fast scanning and immediate reference.',
-            'Strategic next steps prepared based on current browsing objectives.',
-          ],
-        },
-      ];
-    } else {
-      introText = `Here is what I gathered regarding "${query}":`;
-      sections = [
-        {
-          title: `1. Analysis & actionable insights`,
-          bullets: [
-            `Evaluated "${query}" against ${ctx} and ${tabs.length} open tab(s).`,
-            'Synthesized relevant context and extracted key recommendations for your workflow.',
-          ],
-        },
-      ];
-    }
-
-    const assistantMsg: ChatMessage = {
-      id: `assistant-${Date.now()}`,
-      role: 'assistant',
-      thoughtTime: `Thought for ${elapsed} second${elapsed === 1 ? '' : 's'}`,
-      thoughtDetails: `Scanned active context "${ctx}", parsed query intent "${query}"${isEditMode ? ' (edit mode)' : ''}, and cross-referenced with ${realSources.length} workspace source(s).`,
-      sources: realSources,
-      text: introText,
-      sections,
-      timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-    };
-
-    pendingRunRef.current = null;
-    setMessages((prev) => [...prev, assistantMsg]);
-    setIsTyping(false);
-    setAgentStatus('idle');
-    setActiveRunningPrompt('');
-  };
-
-  // Dynamic intelligent response generation based on actual query & active tab
-  const handleSend = (textOverride?: string, customContextOverride?: string) => {
-    const query = (textOverride || input).trim();
-    if (!query) return;
-
-    const effectiveContext = customContextOverride || contextName || activeTab?.title || 'Active Tab';
-    if (customContextOverride) {
-      setContextName(customContextOverride);
-      setIsCustomContext(true);
-    }
-
-    const userMsg: ChatMessage = {
-      id: `user-${Date.now()}`,
-      role: 'user',
-      text: query,
-      timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-    };
-
-    setMessages((prev) => [...prev, userMsg]);
-    setInput('');
-    setActiveRunningPrompt(query);
-    setAttachedFiles([]);
-    setShowContextPicker(false);
-    setIsTyping(true);
-    setAgentStatus('running');
-
-    if (textareaRef.current) {
-      textareaRef.current.style.height = 'auto';
-    }
-
-    const startTime = performance.now();
-
-    // Collect real sources from open tabs
+  const buildSourcesFromTabs = (effectiveContext: string): SourceItem[] => {
     const realSources: SourceItem[] = tabs
       .filter((t) => Boolean(t.url || t.title))
       .map((t) => {
@@ -402,7 +293,6 @@ export const AIChatSidebar: React.FC = () => {
         };
       });
 
-    // Fallback if no tabs have URLs
     if (realSources.length === 0) {
       realSources.push({
         id: 'workspace-ctx',
@@ -410,109 +300,128 @@ export const AIChatSidebar: React.FC = () => {
         domain: 'carule',
       });
     }
-
-    const runPayload = {
-      query,
-      context: effectiveContext,
-      startTime,
-      sources: realSources,
-      isEditMode: isSelectingElement,
-    };
-    pendingRunRef.current = runPayload;
-
-    if (runTimeoutRef.current) clearTimeout(runTimeoutRef.current);
-
-    runTimeoutRef.current = setTimeout(() => {
-      completeAssistantTurn(runPayload);
-    }, 1200);
+    return realSources;
   };
 
-  // Stop process button handler
-  const handleStop = () => {
-    if (runTimeoutRef.current) {
-      clearTimeout(runTimeoutRef.current);
-      runTimeoutRef.current = null;
+  // Clear activeRunningPrompt when active run completes
+  useEffect(() => {
+    if (
+      activeRun &&
+      (activeRun.status === 'completed' ||
+        activeRun.status === 'failed' ||
+        activeRun.status === 'cancelled')
+    ) {
+      setActiveRunningPrompt('');
     }
-    pendingRunRef.current = null;
-    setIsTyping(false);
-    setAgentStatus('idle');
+  }, [activeRun]);
+
+  const launchGoalRun = async (
+    query: string,
+    effectiveContext: string,
+    forceBrowserExecution = false
+  ) => {
+    const targetSummary = selectedElementTarget
+      ? `${selectedElementTarget.label} (${selectedElementTarget.mmid})`
+      : undefined;
+
+    const userMsg: ChatMessage = {
+      id: `user-${Date.now()}`,
+      role: 'user',
+      text: query,
+      targetLabel: targetSummary,
+      timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+    };
+
+    const runSources = buildSourcesFromTabs(effectiveContext);
+    setMessages((prev) => [...prev, userMsg]);
+    setInput('');
+    setActiveRunningPrompt(query);
+    setAttachedFiles([]);
+    setShowContextPicker(false);
+    setIsSelectingElement(false);
+
+    if (textareaRef.current) {
+      textareaRef.current.style.height = 'auto';
+    }
+
+    const goalWithTarget = selectedElementTarget
+      ? `${query} [Target: ${selectedElementTarget.label} ${selectedElementTarget.selector}]`
+      : query;
+
+    await executeGoal(goalWithTarget, {
+      model: selectedModel,
+      forceBrowserExecution,
+      onRunStarted: (run: TaskRun) => {
+        setActiveSidebarRunId(run.id);
+        setMessages((prev) => [
+          ...prev,
+          {
+            id: `assistant-${run.id}`,
+            role: 'assistant',
+            runId: run.id,
+            thoughtTime:
+              run.intent === 'fast_qa'
+                ? 'Fast Q&A route'
+                : run.intent === 'navigate'
+                ? 'Direct URL route'
+                : `Decomposed into ${run.subTasks.length} isolated contexts`,
+            thoughtDetails: run.intentReason,
+            sources: runSources,
+            timestamp: run.createdAt,
+          },
+        ]);
+      },
+    });
+  };
+
+  const handleSend = (textOverride?: string, customContextOverride?: string) => {
+    const query = (textOverride || input).trim();
+    if (!query) return;
+
+    const effectiveContext = customContextOverride || contextName || activeTab?.title || 'Active Tab';
+    if (customContextOverride) {
+      setContextName(customContextOverride);
+      setIsCustomContext(true);
+    }
+
+    void launchGoalRun(query, effectiveContext, false);
+  };
+
+  // Cancel all remaining subtasks in the current run
+  const handleStop = () => {
+    if (activeRun) {
+      activeRun.subTasks
+        .filter(
+          (s) =>
+            s.phase === 'planner' ||
+            s.phase === 'browser' ||
+            s.phase === 'critique' ||
+            s.phase === 'recovery' ||
+            s.phase === 'paused' ||
+            s.phase === 'waiting_hitl'
+        )
+        .forEach((s) => cancelSubTask(activeRun.id, s.id));
+    }
     setActiveRunningPrompt('');
   };
 
-  // Pause / Resume toggle
+  // Pause / Resume all active subtasks of the current run
   const togglePause = () => {
+    if (!activeRun) return;
     if (agentStatus === 'running') {
-      if (runTimeoutRef.current) {
-        clearTimeout(runTimeoutRef.current);
-        runTimeoutRef.current = null;
-      }
-      setAgentStatus('paused');
+      activeRun.subTasks
+        .filter(
+          (s) =>
+            s.phase === 'planner' ||
+            s.phase === 'browser' ||
+            s.phase === 'critique' ||
+            s.phase === 'recovery'
+        )
+        .forEach((s) => pauseSubTask(activeRun.id, s.id));
     } else if (agentStatus === 'paused') {
-      setAgentStatus('running');
-      setIsTyping(true);
-      const pending = pendingRunRef.current;
-      runTimeoutRef.current = setTimeout(() => {
-        if (pending) {
-          completeAssistantTurn(pending);
-        } else {
-          setIsTyping(false);
-          setAgentStatus('idle');
-          setActiveRunningPrompt('');
-        }
-      }, 900);
-    }
-  };
-
-  // Voice input speech-to-text toggle
-  const toggleVoiceInput = () => {
-    if (isListening) {
-      if (recognitionRef.current) {
-        try {
-          recognitionRef.current.stop();
-        } catch {
-          // ignore
-        }
-      }
-      setIsListening(false);
-      return;
-    }
-
-    const SpeechRecognition =
-      (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
-
-    if (SpeechRecognition) {
-      try {
-        const recognition = new SpeechRecognition();
-        recognition.continuous = false;
-        recognition.interimResults = true;
-        recognition.lang = 'en-US';
-
-        recognition.onstart = () => setIsListening(true);
-        recognition.onresult = (event: any) => {
-          const transcript = Array.from(event.results)
-            .map((result: any) => result[0].transcript)
-            .join('');
-          setInput((prev) => (prev ? `${prev} ${transcript}` : transcript));
-        };
-        recognition.onerror = () => setIsListening(false);
-        recognition.onend = () => setIsListening(false);
-
-        recognition.start();
-        recognitionRef.current = recognition;
-      } catch {
-        setIsListening(false);
-      }
-    } else {
-      // Interactive simulated voice input for dev/webview
-      setIsListening(true);
-      setTimeout(() => {
-        setInput((prev) =>
-          prev
-            ? `${prev} Show me who's using the keyword in H1`
-            : "Show me who's using the keyword in H1, and sort by page load time descending"
-        );
-        setIsListening(false);
-      }, 1200);
+      activeRun.subTasks
+        .filter((s) => s.phase === 'paused')
+        .forEach((s) => resumeSubTask(activeRun.id, s.id));
     }
   };
 
@@ -558,6 +467,7 @@ export const AIChatSidebar: React.FC = () => {
     saveCurrentSessionSnapshot(messages);
     handleStop();
     setActiveSessionId(`session-${Date.now()}`);
+    setActiveSidebarRunId(null);
     setMessages([]);
     setInput('');
     setActiveRunningPrompt('');
@@ -565,8 +475,6 @@ export const AIChatSidebar: React.FC = () => {
     setExpandedThoughtId(null);
     setExpandedResultsId(null);
     setShowSessionsMenu(false);
-    setAgentStatus('idle');
-    setIsTyping(false);
     setIsCustomContext(false);
     setContextName(activeTab?.title && activeTab.title !== 'New Tab' ? activeTab.title : 'Active Tab');
   };
@@ -575,8 +483,55 @@ export const AIChatSidebar: React.FC = () => {
     saveCurrentSessionSnapshot(messages);
     handleStop();
     setActiveSessionId(session.id);
+    setActiveSidebarRunId(null);
     setMessages(session.messages);
     setShowSessionsMenu(false);
+  };
+
+  const handleSelectSyncedRun = (run: TaskRun) => {
+    saveCurrentSessionSnapshot(messages);
+    setActiveRunId(run.id);
+    setActiveSidebarRunId(run.id);
+    setActiveSessionId(`run-view-${run.id}`);
+    setMessages([
+      {
+        id: `user-${run.id}`,
+        role: 'user',
+        text: run.goal,
+        timestamp: run.createdAt,
+      },
+      {
+        id: `assistant-${run.id}`,
+        role: 'assistant',
+        runId: run.id,
+        thoughtTime:
+          run.intent === 'multi_task_web'
+            ? `${run.subTasks.length} isolated contexts`
+            : run.intent === 'navigate'
+            ? 'Direct URL route'
+            : 'Fast Q&A route',
+        thoughtDetails: run.intentReason,
+        sources: run.aggregatedResult?.citations.map((c, idx) => ({
+          id: `${run.id}-cit-${idx}`,
+          title: c.label,
+          url: c.url,
+          domain: (() => {
+            try {
+              return new URL(c.url).hostname.replace(/^www\./, '');
+            } catch {
+              return 'web';
+            }
+          })(),
+        })),
+        timestamp: run.createdAt,
+      },
+    ]);
+    setShowSessionsMenu(false);
+  };
+
+  const handleOpenSubTaskUrl = (url: string, title?: string) => {
+    openTab(url, title);
+    setActivePage('single-browser');
   };
 
   const handleFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -587,12 +542,17 @@ export const AIChatSidebar: React.FC = () => {
     }
   };
 
-  // Quick prompt recommendations when chat is empty
+  // Quick prompt recommendations showcasing Fast Q&A + Concurrent Multi-App Execution + Guardrails
   const quickPrompts: Array<{ label: string; query: string; context?: string }> = [
     {
-      label: "Competitor Analysis: Keyword in H1",
-      query: "Show me who's using the keyword in H1, and sort by page load time descending",
-      context: "Competitor Analysis",
+      label: 'Multi-App: GitHub issues & Mail deadlines',
+      query: 'Check GitHub issues and inspect Gmail inbox deadlines concurrently',
+      context: 'Concurrent Workspace',
+    },
+    {
+      label: 'Guardrail Demo: Submit form approval check',
+      query: 'Update Google Sheets milestone row and submit form',
+      context: 'Workspace HITL',
     },
     {
       label: `Summarize ${contextName}`,
@@ -600,19 +560,11 @@ export const AIChatSidebar: React.FC = () => {
       context: contextName,
     },
     {
-      label: 'Find key takeaways & insights',
-      query: `Extract key metrics, arguments, and actionable takeaways from the current page.`,
-      context: contextName,
-    },
-    {
-      label: 'Draft follow-up email',
-      query: `Draft a professional follow-up email summarizing our findings and next steps.`,
-      context: contextName,
+      label: 'Fast Q&A: What is HTTP 429?',
+      query: 'What does HTTP 429 Too Many Requests mean and how should clients retry?',
+      context: 'Fast Knowledge',
     },
   ];
-
-  const currentModelLabel =
-    MODEL_OPTIONS.find((m) => m.value === selectedModel)?.shortLabel || 'Auto';
 
   // Highlight parameter tokens (e.g. "descending", "ascending") inside the prompt matching the reference design
   const renderHighlightedPrompt = (text: string) => {
@@ -701,6 +653,25 @@ export const AIChatSidebar: React.FC = () => {
                         <span className="clean-session-item-count">{s.messages.length} msgs</span>
                       </button>
                     ))}
+                  {runs.length > 0 && (
+                    <>
+                      <div className="clean-session-divider">Synced Agent Runs</div>
+                      {runs.slice(0, 6).map((r) => (
+                        <button
+                          key={r.id}
+                          type="button"
+                          role="menuitem"
+                          className={`clean-session-item ${activeSidebarRunId === r.id ? 'is-active' : ''}`}
+                          onClick={() => handleSelectSyncedRun(r)}
+                        >
+                          <span className="clean-session-item-title">{r.goal}</span>
+                          <span className="clean-session-item-count">
+                            {r.intent === 'multi_task_web' ? `${r.subTasks.length} ctx` : r.intent}
+                          </span>
+                        </button>
+                      ))}
+                    </>
+                  )}
                   <button
                     type="button"
                     role="menuitem"
@@ -715,6 +686,11 @@ export const AIChatSidebar: React.FC = () => {
           </div>
 
           <div className="clean-header-actions">
+            {activeSpace && (
+              <span className="clean-space-pill" title={`Session space: ${activeSpace.partition}`}>
+                {activeSpace.name}
+              </span>
+            )}
             <button
               type="button"
               className="clean-header-icon-btn"
@@ -781,6 +757,12 @@ export const AIChatSidebar: React.FC = () => {
               return (
                 <div key={m.id} className="clean-user-row">
                   <div className="clean-user-bubble">
+                    {m.targetLabel && (
+                      <div className="clean-user-target-tag">
+                        <Crosshair size={10} />
+                        <span>{m.targetLabel}</span>
+                      </div>
+                    )}
                     <p className="clean-user-text">{m.text}</p>
                   </div>
                 </div>
@@ -793,6 +775,7 @@ export const AIChatSidebar: React.FC = () => {
             const currentFeedback = feedback[m.id];
             const isCopied = copiedId === m.id;
             const sources = m.sources || [];
+            const linkedRun = m.runId ? runs.find((r) => r.id === m.runId) : undefined;
 
             return (
               <div key={m.id} className="clean-assistant-block">
@@ -902,7 +885,26 @@ export const AIChatSidebar: React.FC = () => {
                   </div>
                 )}
 
-                {/* Assistant Prose */}
+                {/* Live Multi-Agent Concurrent Task View & Aggregated Synthesis */}
+                {linkedRun && (
+                  <ConcurrentRunView
+                    run={linkedRun}
+                    onOpenUrl={handleOpenSubTaskUrl}
+                    onOpenSplitView={() => {
+                      setActiveRunId(linkedRun.id);
+                      setActivePage('multi-browser');
+                    }}
+                    onOpenConsole={() => {
+                      setActiveRunId(linkedRun.id);
+                      setActivePage('ai-chat');
+                    }}
+                    onVerifyLive={(goal) =>
+                      void launchGoalRun(goal, contextName || 'Live Browser Verification', true)
+                    }
+                  />
+                )}
+
+                {/* Legacy Assistant Prose */}
                 {m.text && <p className="clean-assistant-intro">{m.text}</p>}
 
                 {/* Structured Sections */}
@@ -929,7 +931,7 @@ export const AIChatSidebar: React.FC = () => {
                     type="button"
                     className="clean-action-icon-btn"
                     onClick={() => {
-                      const fullText = [
+                      const fullText = linkedRun?.aggregatedResult?.markdown || [
                         m.text,
                         ...(m.sections || []).map(
                           (s) => `${s.title}\n${(s.bullets || []).map((b) => `- ${b}`).join('\n')}`
@@ -989,7 +991,10 @@ export const AIChatSidebar: React.FC = () => {
                     type="button"
                     className="clean-action-icon-btn"
                     onClick={() => {
-                      const userQuery = [...messages].reverse().find((msg: ChatMessage) => msg.role === 'user')?.text || 'Regenerate response';
+                      const userQuery =
+                        linkedRun?.goal ||
+                        [...messages].reverse().find((msg: ChatMessage) => msg.role === 'user')?.text ||
+                        'Regenerate response';
                       handleSend(userQuery);
                     }}
                     title="Regenerate response"
@@ -1000,15 +1005,6 @@ export const AIChatSidebar: React.FC = () => {
               </div>
             );
           })}
-
-          {isTyping && (
-            <div className="clean-assistant-block">
-              <div className="clean-thought-row">
-                <Lightbulb size={13} strokeWidth={1.8} className="clean-meta-icon animate-pulse motion-reduce:animate-none" />
-                <span className="clean-meta-label">Thinking...</span>
-              </div>
-            </div>
-          )}
           <div ref={messagesEndRef} />
         </div>
 
@@ -1037,29 +1033,37 @@ export const AIChatSidebar: React.FC = () => {
                   <div className="prompt-status-left">
                     <BotStateIcon isRunning={agentStatus === 'running'} isPaused={agentStatus === 'paused'} />
                     <span className="prompt-status-text">
-                      {agentStatus === 'running' ? 'Running ...' : 'Paused'}
+                      {activeRun?.status === 'waiting_hitl'
+                        ? 'Waiting guardrail approval...'
+                        : agentStatus === 'paused'
+                        ? 'Paused'
+                        : runningSubTasksCount > 1
+                        ? `Running ${runningSubTasksCount} contexts...`
+                        : 'Running ...'}
                     </span>
                   </div>
 
-                  <button
-                    type="button"
-                    className={`prompt-status-right-btn ${agentStatus === 'paused' ? 'is-paused' : ''}`}
-                    onClick={togglePause}
-                    title={agentStatus === 'paused' ? 'Resume execution' : 'Pause execution'}
-                    aria-label="Toggle pause"
-                  >
-                    {agentStatus === 'running' ? (
-                      <>
-                        <Pause size={11} strokeWidth={2.2} />
-                        <span>Pause</span>
-                      </>
-                    ) : (
-                      <>
-                        <Play size={11} strokeWidth={2.2} />
-                        <span>Resume</span>
-                      </>
-                    )}
-                  </button>
+                  {activeRun?.status !== 'waiting_hitl' && (
+                    <button
+                      type="button"
+                      className={`prompt-status-right-btn ${agentStatus === 'paused' ? 'is-paused' : ''}`}
+                      onClick={togglePause}
+                      title={agentStatus === 'paused' ? 'Resume execution' : 'Pause execution'}
+                      aria-label="Toggle pause"
+                    >
+                      {agentStatus === 'running' ? (
+                        <>
+                          <Pause size={11} strokeWidth={2.2} />
+                          <span>Pause</span>
+                        </>
+                      ) : (
+                        <>
+                          <Play size={11} strokeWidth={2.2} />
+                          <span>Resume</span>
+                        </>
+                      )}
+                    </button>
+                  )}
                 </motion.div>
               )}
             </AnimatePresence>
@@ -1154,9 +1158,38 @@ export const AIChatSidebar: React.FC = () => {
                 )}
               </AnimatePresence>
 
-              {/* Attached Files Chips */}
-              {attachedFiles.length > 0 && (
+              {/* Target Scope Picker ([Edit] Grounding Mode) */}
+              {isSelectingElement && (
+                <TargetScopePicker
+                  activeUrl={activeTab?.url || ''}
+                  activeTitle={activeTab?.title || contextName}
+                  currentTarget={selectedElementTarget}
+                  onSelectTarget={(target) => {
+                    setSelectedElementTarget(target);
+                    textareaRef.current?.focus();
+                  }}
+                  onClose={() => setIsSelectingElement(false)}
+                />
+              )}
+
+              {/* Attached Files & Target Scope Chips */}
+              {(attachedFiles.length > 0 || selectedElementTarget) && (
                 <div className="prompt-attached-chips-row">
+                  {selectedElementTarget && (
+                    <span className="prompt-target-chip">
+                      <Crosshair size={11} className="shrink-0" />
+                      <span className="prompt-file-chip-name">{selectedElementTarget.label}</span>
+                      <code>{selectedElementTarget.mmid}</code>
+                      <button
+                        type="button"
+                        className="prompt-file-chip-remove"
+                        onClick={() => setSelectedElementTarget(null)}
+                        aria-label="Remove target scope"
+                      >
+                        <X size={10} />
+                      </button>
+                    </span>
+                  )}
                   {attachedFiles.map((fname, fidx) => (
                     <span key={fidx} className="prompt-file-chip">
                       <FileText size={11} className="text-[var(--text-2)] shrink-0" />
@@ -1240,96 +1273,32 @@ export const AIChatSidebar: React.FC = () => {
                     <span>Edit</span>
                   </button>
 
-                  {/* Premium Model Selection Dropdown using Radix UI Select */}
-                  <Select.Root
+                  {/* Shared Model Selector with Radix Detail Menu */}
+                  <ModelSelector
+                    variant="radix"
                     value={selectedModel}
-                    onValueChange={(val) => setSelectedModel(val as AgentModel)}
-                  >
-                    <Select.Trigger
-                      className="prompt-tool-pill-btn prompt-model-select-trigger"
-                      aria-label="Select Intelligence Model"
-                    >
-                      <Sparkles size={12} className="text-[var(--text-2)] shrink-0" />
-                      <Select.Value>
-                        <span>{currentModelLabel}</span>
-                      </Select.Value>
-                      <Select.Icon className="prompt-model-chevron">
-                        <ChevronDown size={11} strokeWidth={2} />
-                      </Select.Icon>
-                    </Select.Trigger>
-
-                    <Select.Portal>
-                      <Select.Content
-                        className="prompt-model-select-content"
-                        position="popper"
-                        sideOffset={8}
-                        align="start"
-                      >
-                        <div className="prompt-model-menu-header">
-                          <span className="prompt-model-menu-title">Select Intelligence Model</span>
-                          <span className="prompt-model-menu-badge">Premium</span>
-                        </div>
-
-                        <Select.Viewport className="prompt-model-select-viewport">
-                          {MODEL_OPTIONS.map((opt) => {
-                            const Icon = opt.icon;
-                            return (
-                              <Select.Item
-                                key={opt.value}
-                                value={opt.value}
-                                className="prompt-model-select-item"
-                              >
-                                <div className="prompt-model-item-left">
-                                  <div className="prompt-model-icon-box">
-                                    <Icon size={14} />
-                                  </div>
-                                  <div className="prompt-model-text-stack">
-                                    <div className="prompt-model-name-row">
-                                      <span className="prompt-model-item-title">
-                                        <Select.ItemText>{opt.name}</Select.ItemText>
-                                      </span>
-                                      <span className={`prompt-model-item-badge ${opt.badgeColor}`}>
-                                        {opt.badge}
-                                      </span>
-                                    </div>
-                                    <span className="prompt-model-item-desc">{opt.description}</span>
-                                  </div>
-                                </div>
-
-                                <Select.ItemIndicator className="prompt-model-indicator">
-                                  <Check size={13} className="text-[var(--attention)] stroke-[2.5]" />
-                                </Select.ItemIndicator>
-                              </Select.Item>
-                            );
-                          })}
-                        </Select.Viewport>
-                      </Select.Content>
-                    </Select.Portal>
-                  </Select.Root>
+                    onChange={setSelectedModel}
+                    ariaLabel="Select Intelligence Model"
+                  />
                 </div>
 
                 <div className="prompt-tools-right">
                   {/* Voice Input */}
                   <button
                     type="button"
-                    className={`prompt-voice-btn ${isListening ? 'is-listening' : ''}`}
+                    className={`saas-ghost-icon-btn ${isListening ? 'is-listening' : ''}`}
                     onClick={toggleVoiceInput}
                     title={isListening ? 'Listening... click to stop' : 'Voice input'}
                     aria-label="Voice input"
                   >
-                    <Mic size={15} strokeWidth={1.8} />
+                    <Mic size={14} strokeWidth={1.8} />
                   </button>
 
-                  {/* Send Prompt / Stop Process Circle Button */}
-                  <button
+                  {/* Shared 2.5D Send / Stop Orb Button */}
+                  <OrbActionButton
+                    mode={agentStatus !== 'idle' ? 'stop' : 'send'}
+                    size="sm"
                     type="button"
-                    className={`prompt-send-stop-circle-btn ${
-                      agentStatus !== 'idle'
-                        ? 'is-running'
-                        : input.trim()
-                        ? 'can-send'
-                        : 'is-idle'
-                    }`}
                     onClick={() => {
                       if (agentStatus !== 'idle') {
                         handleStop();
@@ -1338,15 +1307,9 @@ export const AIChatSidebar: React.FC = () => {
                       }
                     }}
                     title={agentStatus !== 'idle' ? 'Stop execution' : 'Send prompt'}
-                    aria-label={agentStatus !== 'idle' ? 'Stop execution' : 'Send prompt'}
+                    ariaLabel={agentStatus !== 'idle' ? 'Stop execution' : 'Send prompt'}
                     disabled={agentStatus === 'idle' && !input.trim()}
-                  >
-                    {agentStatus !== 'idle' ? (
-                      <Square size={10} fill="currentColor" />
-                    ) : (
-                      <ArrowUp size={13} strokeWidth={2.4} />
-                    )}
-                  </button>
+                  />
                 </div>
               </div>
             </div>

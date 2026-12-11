@@ -14,7 +14,7 @@
   padding: 10px 10px 10px 0;
 }
 
-/* Main Clean Card */
+/* Main Clean Card (Docked sibling panel — hairline border separation without modal drop shadow) */
 .ai-chat-sidebar-card.clean-chat-theme {
   width: clamp(290px, 34vw, 380px);
   min-width: 280px;
@@ -22,7 +22,7 @@
   background-color: var(--surface);
   border-radius: var(--r-card, 16px);
   border: 1px solid var(--chrome-border);
-  box-shadow: var(--shadow-modal);
+  box-shadow: none;
   display: flex;
   flex-direction: column;
   overflow: hidden;
@@ -220,7 +220,6 @@
   border-radius: 8px;
   background-color: var(--surface-2);
   border: 1px solid var(--chrome-border);
-  box-shadow: var(--shadow-raised);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -259,16 +258,16 @@
   align-items: center;
   min-block-size: 32px;
   padding: 8px 12px;
-  background-color: var(--surface-2);
+  background: var(--saas-surface-card-bg);
   border: 1px solid var(--chrome-border);
   border-radius: 10px;
+  box-shadow: var(--saas-surface-card-shadow);
   font-size: 0.75rem;
   font-weight: 500;
   color: var(--text-2);
   text-align: left;
   cursor: pointer;
   transition: all 0.15s ease;
-  box-shadow: var(--shadow-raised);
 }
 
 .clean-empty-chip-btn:hover {
@@ -293,10 +292,10 @@
 
 .clean-user-bubble {
   max-width: 86%;
-  background-color: var(--surface-2);
+  background: var(--saas-surface-card-bg);
   color: var(--text);
   border: 1px solid var(--chrome-border);
-  box-shadow: var(--shadow-raised);
+  box-shadow: var(--saas-surface-card-shadow);
   padding: 8px 15px;
   border-radius: 20px;
   font-size: 0.8125rem;
@@ -651,74 +650,50 @@
   position: relative;
 }
 
-/* Outer Prompt Card Container with Dynamic States */
+/* Outer Prompt Card Container: clean single surface when idle, 2-tier bezel when active */
 .prompt-design-card {
   display: flex;
   flex-direction: column;
   position: relative;
+  background: var(--saas-bezel-bg);
+  border: 1px solid var(--saas-bezel-border);
+  border-radius: 18px;
+  padding: 4px;
+  box-shadow: var(--saas-bezel-shadow);
+}
+
+.prompt-design-card.is-idle-card {
   background: transparent;
-  border-radius: var(--r-card, 16px);
+  border: none;
+  padding: 0;
+  box-shadow: none;
 }
 
 .prompt-design-card.is-idle-card:focus-within .prompt-card-body {
-  border-color: var(--line-strong);
-  box-shadow: var(--shadow-flyout);
+  border-color: var(--saas-card-border-focus);
+  box-shadow: var(--saas-card-shadow-focus);
 }
 
-/* Running state: gentle, premium breathing aura - NO harsh thick border! */
-.prompt-design-card.is-running-card .prompt-card-body {
-  border-color: var(--chrome-border);
-  box-shadow: 
-    0 0 0 1px var(--chrome-border),
-    0 0 24px -4px var(--attention-subtle),
-    var(--composer-shadow);
-}
-
-@media (prefers-reduced-motion: no-preference) {
-  .prompt-design-card.is-running-card .prompt-card-body {
-    animation: promptCardAura 3.6s ease-in-out infinite;
-  }
-}
-
-@keyframes promptCardAura {
-  0%, 100% {
-    box-shadow: 
-      0 0 0 1px var(--chrome-border),
-      0 0 16px -4px var(--attention-subtle),
-      var(--composer-shadow);
-  }
-  50% {
-    box-shadow: 
-      0 0 0 1px var(--chrome-border),
-      0 0 28px -2px var(--attention-subtle),
-      var(--composer-shadow);
-  }
-}
-
+/* Running & Paused states: clean border emphasis without fuzzy box-shadow halos */
+.prompt-design-card.is-running-card .prompt-card-body,
 .prompt-design-card.is-paused-card .prompt-card-body {
-  border-color: var(--chrome-border);
-  box-shadow: 
-    0 0 0 1px var(--chrome-border),
-    0 0 20px -4px var(--warning-subtle),
-    var(--composer-shadow);
+  border-color: var(--line-strong);
+  box-shadow: var(--saas-card-shadow);
 }
 
-/* Stepped Shelf Layer: Recessed backplate peeking above the main input box */
+/* Stepped Tray Header: Shown inside 2.5D Bezel above the inner card when active */
 .prompt-status-banner {
-  background-color: var(--bg-shelf);
-  border: 1px solid var(--chrome-border);
-  border-bottom: none;
-  border-top-left-radius: var(--r-card, 16px);
-  border-top-right-radius: var(--r-card, 16px);
-  padding: 6px 14px 14px 14px;
-  min-height: 34px;
+  background: transparent;
+  border: none;
+  padding: 2px 10px 7px 10px;
+  min-height: 28px;
   display: flex;
   align-items: center;
   justify-content: space-between;
   user-select: none;
-  transition: background-color 0.2s ease, border-color 0.2s ease;
+  transition: color 0.2s ease;
   overflow: hidden;
-  margin-bottom: -10px;
+  margin-bottom: 0;
   position: relative;
   z-index: 1;
 }
@@ -943,7 +918,6 @@
   font-weight: 500;
   margin: 0 2px;
   line-height: 1.25;
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05);
 }
 
 /* Inner Prompt Card Body: Elevated Foreground Box overlapping the shelf */
@@ -952,10 +926,10 @@
   display: flex;
   flex-direction: column;
   gap: 10px;
-  background-color: var(--surface-2);
-  border: 1px solid var(--chrome-border);
-  border-radius: var(--r-card, 16px);
-  box-shadow: var(--composer-shadow);
+  background: var(--saas-card-bg);
+  border: 1px solid var(--saas-card-border);
+  border-radius: 14px;
+  box-shadow: var(--saas-card-shadow);
   position: relative;
   z-index: 2;
   transition: border-color 0.25s ease, box-shadow 0.25s ease;
@@ -1124,8 +1098,8 @@
 
 /* Prompt Text Input Area (Auto-expanding) */
 .prompt-card-body:has(.prompt-textarea:focus-visible) {
-  outline: 2px solid var(--focus-ring);
-  outline-offset: 2px;
+  outline: 1.5px solid var(--focus-ring);
+  outline-offset: 0px;
 }
 
 @media (forced-colors: active) {
@@ -1516,4 +1490,196 @@
   background-color: color-mix(in srgb, var(--composer-stop) 82%, var(--text));
   border-color: var(--chrome-border);
 }
+
+/* Phase 3: Target Scope Picker ([Edit]) & Agent Store Run Integrations */
+.clean-session-divider {
+  padding: 5px 10px 3px 10px;
+  font-size: 0.625rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--text-3);
+  border-top: 1px solid var(--line);
+  margin-top: 4px;
+}
+
+.clean-space-pill {
+  display: inline-flex;
+  align-items: center;
+  font-size: 0.65625rem;
+  font-weight: 600;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background-color: var(--surface-2);
+  border: 1px solid var(--chrome-border);
+  color: var(--text-2);
+}
+
+.clean-user-target-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 0.65625rem;
+  font-weight: 600;
+  color: var(--attention);
+  margin-bottom: 3px;
+}
+
+.prompt-target-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-block-size: 26px;
+  padding: 2px 4px 2px 8px;
+  border-radius: var(--r-sm, 6px);
+  background-color: var(--attention-subtle);
+  border: 1px solid var(--attention-border);
+  font-size: 0.6875rem;
+  color: var(--attention);
+}
+
+.prompt-target-chip code {
+  font-size: 0.65625rem;
+  opacity: 0.9;
+}
+
+.target-scope-popover {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px;
+  border-radius: 10px;
+  border: 1px solid var(--chrome-border);
+  background-color: var(--surface-2);
+}
+
+.target-scope-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.target-scope-title-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.target-scope-close-btn {
+  min-inline-size: 24px;
+  min-block-size: 24px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 6px;
+  border: none;
+  background: transparent;
+  color: var(--text-3);
+  cursor: pointer;
+}
+
+.target-scope-close-btn:hover {
+  background-color: var(--control-hover);
+  color: var(--text);
+}
+
+.target-scope-hint {
+  margin: 0;
+  font-size: 0.6875rem;
+  line-height: 1.4;
+  color: var(--text-3);
+}
+
+.target-scope-presets {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 5px;
+}
+
+.target-scope-preset-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  min-block-size: 34px;
+  padding: 6px 8px;
+  border-radius: 7px;
+  border: 1px solid var(--chrome-border);
+  background-color: var(--surface);
+  color: var(--text-2);
+  cursor: pointer;
+  text-align: left;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.target-scope-preset-btn:hover {
+  background-color: var(--control-hover);
+  border-color: var(--line-strong);
+  color: var(--text);
+}
+
+.target-scope-preset-btn.is-selected {
+  background-color: var(--attention-subtle);
+  border-color: var(--attention-border);
+  color: var(--attention);
+}
+
+.target-scope-preset-label {
+  font-size: 0.6875rem;
+  font-weight: 600;
+}
+
+.target-scope-preset-mmid {
+  font-size: 0.625rem;
+  color: var(--text-3);
+}
+
+.target-scope-custom-form {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.target-scope-input {
+  width: 100%;
+  min-block-size: 30px;
+  padding: 5px 8px;
+  border-radius: 7px;
+  border: 1px solid var(--chrome-border);
+  background-color: var(--surface);
+  color: var(--text);
+  font-size: 0.75rem;
+  box-sizing: border-box;
+}
+
+.target-scope-input::placeholder {
+  color: var(--text-3);
+}
+
+.target-scope-apply-btn {
+  align-self: flex-end;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-block-size: 28px;
+  padding: 4px 10px;
+  border-radius: 7px;
+  border: 1px solid var(--attention-border);
+  background-color: var(--attention-subtle);
+  color: var(--attention);
+  font-size: 0.75rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.target-scope-apply-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
 

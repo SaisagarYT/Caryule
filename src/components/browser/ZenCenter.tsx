@@ -1,7 +1,9 @@
 import React, { useState } from 'react';
-import { Sparkles } from 'lucide-react';
+import { Camera, Mic, Search, Sparkles } from 'lucide-react';
 import { useBrowserStore } from '../../store/useBrowserStore';
+import { useVoiceDictation } from '../../hooks/useVoiceDictation';
 import { CaruleMark } from '../common/CaruleMark';
+import { OrbActionButton } from '../common/OrbActionButton';
 import './ZenCenter.css';
 
 interface QuickShortcut {
@@ -84,8 +86,14 @@ const SHORTCUTS: QuickShortcut[] = [
 
 export const ZenCenter: React.FC = () => {
   const [value, setValue] = useState('');
-  const [isListening, setIsListening] = useState(false);
   const { navigateActiveTab, setAIChatSidebarOpen } = useBrowserStore();
+
+  const { isListening, toggleListening } = useVoiceDictation({
+    onTranscript: (transcript) => {
+      setValue(transcript);
+      navigateActiveTab(transcript);
+    },
+  });
 
   const handleSubmit = (e?: React.FormEvent) => {
     if (e) e.preventDefault();
@@ -98,44 +106,6 @@ export const ZenCenter: React.FC = () => {
 
   const handleAskCopilot = () => {
     setAIChatSidebarOpen(true);
-  };
-
-  const handleVoiceSearch = () => {
-    const SpeechRecognition =
-      (window as unknown as { SpeechRecognition?: any }).SpeechRecognition ||
-      (window as unknown as { webkitSpeechRecognition?: any }).webkitSpeechRecognition;
-
-    if (!SpeechRecognition) {
-      return;
-    }
-
-    try {
-      const recognition = new SpeechRecognition();
-      recognition.lang = 'en-US';
-      recognition.interimResults = false;
-      recognition.maxAlternatives = 1;
-
-      setIsListening(true);
-
-      recognition.onresult = (event: any) => {
-        const transcript = event.results[0][0].transcript;
-        setValue(transcript);
-        setIsListening(false);
-        navigateActiveTab(transcript);
-      };
-
-      recognition.onerror = () => {
-        setIsListening(false);
-      };
-
-      recognition.onend = () => {
-        setIsListening(false);
-      };
-
-      recognition.start();
-    } catch {
-      setIsListening(false);
-    }
   };
 
   const handleLensClick = () => {
@@ -152,79 +122,66 @@ export const ZenCenter: React.FC = () => {
         <h1 className="zen-brand-title">Carule</h1>
       </div>
 
-      {/* Elevated Capsule Search Bar */}
+      {/* Unified 2.5D SaaS Search & Copilot Dock */}
       <form onSubmit={handleSubmit} className="zen-input-form">
-        <div className={`zen-input-bar ${isListening ? 'is-listening' : ''}`}>
-          {/* Search Icon */}
-          <svg className="zen-google-icon" viewBox="0 0 24 24" aria-hidden="true">
-            <path
-              fill="#4285F4"
-              d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"
-            />
-            <path
-              fill="#34A853"
-              d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"
-            />
-            <path
-              fill="#FBBC05"
-              d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.06H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.94l2.85-2.22.81-.63z"
-            />
-            <path
-              fill="#EA4335"
-              d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.06l3.66 2.84c.87-2.6 3.3-4.52 6.16-4.52z"
-            />
-          </svg>
+        <div className="saas-bezel zen-bezel">
+          <div className={`saas-composer-card zen-composer-card ${isListening ? 'is-listening' : ''}`}>
+            <div className="zen-search-input-row">
+              <Search size={16} className="zen-search-glyph" aria-hidden="true" />
+              <input
+                type="text"
+                className="zen-address-input"
+                placeholder="Search the web or enter a destination..."
+                aria-label="Search the web or enter a destination"
+                value={value}
+                onChange={(e) => setValue(e.target.value)}
+                autoFocus
+              />
+            </div>
 
-          {/* Search or URL Input */}
-          <input
-            type="text"
-            className="zen-address-input"
-            placeholder="Search the web or enter a destination..."
-            aria-label="Search the web or enter a destination"
-            value={value}
-            onChange={(e) => setValue(e.target.value)}
-            autoFocus
-          />
+            <div className="saas-composer-toolbar">
+              <div className="saas-composer-tools-left">
+                <button
+                  type="button"
+                  className="saas-chip"
+                  onClick={handleAskCopilot}
+                >
+                  <Sparkles size={12} strokeWidth={2} />
+                  <span>Open AI Copilot</span>
+                </button>
+              </div>
 
-          {/* Right Action Buttons inside the Capsule: Voice Search & Lens */}
-          <div className="zen-input-actions">
-            <button
-              type="button"
-              className={`zen-action-icon-btn ${isListening ? 'listening' : ''}`}
-              onClick={handleVoiceSearch}
-              title={isListening ? 'Listening...' : 'Search by voice'}
-              aria-label="Search by voice"
-            >
-              <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true">
-                <path d="M12 14c1.66 0 3-1.34 3-3V5c0-1.66-1.34-3-3-3S9 3.34 9 5v6c0 1.66 1.34 3 3 3z" />
-                <path d="M17 11c0 2.76-2.24 5-5 5s-5-2.24-5-5H5c0 3.53 2.61 6.43 6 6.92V21h2v-3.08c3.39-.49 6-3.39 6-6.92h-2z" />
-              </svg>
-            </button>
+              <div className="saas-composer-tools-right">
+                <button
+                  type="button"
+                  className={`saas-ghost-icon-btn ${isListening ? 'is-listening' : ''}`}
+                  onClick={toggleListening}
+                  title={isListening ? 'Listening...' : 'Search by voice'}
+                  aria-label="Search by voice"
+                >
+                  <Mic size={14} />
+                </button>
 
-            <button
-              type="button"
-              className="zen-action-icon-btn"
-              onClick={handleLensClick}
-              title="Search by image (Google Lens)"
-              aria-label="Search by image"
-            >
-              <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true">
-                <path d="M12 9c-1.66 0-3 1.34-3 3s1.34 3 3 3 3-1.34 3-3-1.34-3-3-3zm0 4.5c-.83 0-1.5-.67-1.5-1.5s.67-1.5 1.5-1.5 1.5.67 1.5 1.5-.67 1.5-1.5 1.5z" />
-                <path d="M9 2L7.17 4H4c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2h-3.17L15 2H9zm11 16H4V6h4.05l1.83-2h4.24l1.83 2H20v12z" />
-              </svg>
-            </button>
+                <button
+                  type="button"
+                  className="saas-ghost-icon-btn"
+                  onClick={handleLensClick}
+                  title="Search by image (Google Lens)"
+                  aria-label="Search by image"
+                >
+                  <Camera size={14} />
+                </button>
+
+                <OrbActionButton
+                  mode="send"
+                  type="submit"
+                  disabled={false}
+                  ariaLabel="Search Web"
+                  title="Search Web"
+                />
+              </div>
+            </div>
           </div>
-        </div>
-
-        {/* Action Row: Search Web & Open AI Copilot */}
-        <div className="zen-buttons-row">
-          <button type="submit" className="zen-search-btn">
-            Search Web
-          </button>
-          <button type="button" className="zen-search-btn" onClick={handleAskCopilot}>
-            <Sparkles size={13} strokeWidth={2} />
-            <span>Open AI Copilot</span>
-          </button>
         </div>
       </form>
 

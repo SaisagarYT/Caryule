@@ -52,10 +52,10 @@
   gap: 2px;
   height: 34px;
   padding: 0 4px;
-  background-color: var(--surface-2);
+  background: var(--saas-surface-card-bg);
   border: 1px solid var(--chrome-border);
   border-radius: 10px;
-  box-shadow: var(--shadow-raised);
+  box-shadow: var(--saas-surface-card-shadow);
   pointer-events: auto;
   flex-shrink: 0;
 }
@@ -110,10 +110,10 @@
   min-width: 0;
   max-width: none !important; /* Take full available width */
   padding: 2px 12px;
-  background-color: var(--surface-2);
-  border: 1px solid var(--chrome-border);
+  background: var(--saas-card-bg);
+  border: 1px solid var(--saas-card-border);
   border-radius: 10px;
-  box-shadow: var(--shadow-raised);
+  box-shadow: var(--saas-card-shadow);
   transition: background-color 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
   pointer-events: auto;
   box-sizing: border-box;
@@ -145,7 +145,7 @@
 .top-search-bar:focus-within {
   background-color: var(--surface-3);
   border-color: var(--line-strong);
-  box-shadow: var(--shadow-flyout);
+  box-shadow: var(--shadow-raised);
 }
 
 .top-search-icon {

@@ -1,17 +1,19 @@
-import React, { useEffect, useRef } from 'react';
+import React, { Suspense, lazy, useEffect, useRef } from 'react';
 import type { BrowserViewportProps } from '../../types';
 import { TopNavBar } from './TopNavBar';
 import { ZenCenter } from './ZenCenter';
-import { SearchResultsView } from './SearchResultsView';
 import { WebCanvas } from './WebCanvas';
-import { MultiBrowserPage } from '../pages/MultiBrowserPage';
-import { AIChatPage } from '../pages/AIChatPage';
-import { ProfilePage } from '../pages/ProfilePage';
 import { AnimatePresence } from 'framer-motion';
 import { AIChatSidebar } from './AIChatSidebar';
 import { useBrowserStore } from '../../store/useBrowserStore';
+import { useAgentStore } from '../../store/useAgentStore';
 import { isSearchQueryUrl } from '../../services/searchEngine';
 import './BrowserViewport.css';
+
+const SearchResultsView = lazy(() => import('./SearchResultsView'));
+const MultiBrowserPage = lazy(() => import('../pages/MultiBrowserPage'));
+const AIChatPage = lazy(() => import('../pages/AIChatPage'));
+const ProfilePage = lazy(() => import('../pages/ProfilePage'));
 
 export const BrowserViewport: React.FC<BrowserViewportProps> = ({
   className = '',
@@ -19,6 +21,7 @@ export const BrowserViewport: React.FC<BrowserViewportProps> = ({
 }) => {
   const stageRef = useRef<HTMLDivElement>(null);
   const { tabs, activeTabId, updateTab, openTab, activePage, isAIChatSidebarOpen } = useBrowserStore();
+  const pendingHitlCount = useAgentStore((s) => s.pendingHitl.length);
   const activeTab = tabs.find((t) => t.id === activeTabId) || tabs[0];
   const isElectron = typeof window !== 'undefined' && Boolean(window.electronAPI);
 
@@ -71,16 +74,16 @@ export const BrowserViewport: React.FC<BrowserViewportProps> = ({
     };
   }, [isElectron, updateTab, openTab]);
 
-  // Handle showing/hiding native Chromium webview based on activePage and url
+  // Handle showing/hiding native Chromium webview based on activePage, url, and HITL modal state
   useEffect(() => {
     if (!isElectron || !window.electronAPI) return;
 
-    if (activePage === 'single-browser' && activeTab?.url) {
+    if (activePage === 'single-browser' && activeTab?.url && pendingHitlCount === 0) {
       window.electronAPI.showWebview(activeTabId);
     } else {
       window.electronAPI.hideWebview();
     }
-  }, [isElectron, activePage, activeTabId, activeTab?.url]);
+  }, [isElectron, activePage, activeTabId, activeTab?.url, pendingHitlCount]);
 
   const renderActiveCanvas = () => {
     if (children) return children;
@@ -124,7 +127,9 @@ export const BrowserViewport: React.FC<BrowserViewportProps> = ({
 
         {/* Web Content Stage: Native Chromium webview attaches ONLY here */}
         <div ref={stageRef} className="browser-web-stage">
-          {renderActiveCanvas()}
+          <Suspense fallback={<div className="p-6 text-xs text-[var(--text-3)]">Loading workspace view...</div>}>
+            {renderActiveCanvas()}
+          </Suspense>
         </div>
       </div>
 

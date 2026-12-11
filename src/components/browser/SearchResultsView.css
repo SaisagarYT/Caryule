@@ -249,7 +249,6 @@
   border: 1px solid var(--line);
   border-radius: 12px;
   padding: 14px 16px;
-  box-shadow: var(--shadow-raised);
 }
 
 .search-all-images-header {
@@ -281,6 +280,8 @@
   cursor: pointer;
   padding: 4px 8px;
   border-radius: 6px;
+  white-space: nowrap;
+  flex-shrink: 0;
   transition: background-color 0.15s ease;
 }
 
@@ -632,7 +633,6 @@
   border: 1px solid var(--chrome-border);
   border-radius: 12px;
   overflow: hidden;
-  box-shadow: var(--shadow-raised);
 }
 
 .knowledge-card-image-wrap {
@@ -788,7 +788,7 @@
 .search-image-card:hover {
   transform: translateY(-2px);
   border-color: var(--chrome-border);
-  box-shadow: var(--shadow-flyout);
+  box-shadow: var(--shadow-raised);
 }
 
 .search-image-thumb-wrap {
@@ -989,7 +989,6 @@
   border: 1px solid var(--chrome-border);
   border-radius: 12px;
   overflow: hidden;
-  box-shadow: var(--shadow-raised);
 }
 
 .search-map-mock-view {
