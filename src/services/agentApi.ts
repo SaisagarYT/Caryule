@@ -7,6 +7,7 @@ import type {
   HITLRequest,
   HITLResolution,
   IntentRoute,
+  OrchestrationSiteSpec,
   SubTask,
   TaskRun,
   TaskRunStatus,
@@ -30,6 +31,7 @@ interface SubTaskBlueprint {
   title: string;
   targetApp: string;
   targetUrl: string;
+  stage?: number;
   sequentialEstimateMs: number;
   summary: string;
   requiresHitl?: {
@@ -61,6 +63,8 @@ interface SimulatedSubTaskController {
   paused: boolean;
   waitingHitl: boolean;
   cancelled: boolean;
+  stage?: number;
+  waitingDependency?: boolean;
   timer: ReturnType<typeof setTimeout> | null;
 }
 
@@ -310,11 +314,13 @@ const detectBlueprintsForGoal = (goal: string): SubTaskBlueprint[] => {
   }
 
   if (/\b(sheet|sheets|docs|slides|pdf|form|portal|assignment|calendar)\b/i.test(lower)) {
-    const writesForm = /\b(submit|pay|checkout|book|delete|post|update)\b/i.test(lower);
+    const writesForm = /\b(submit|pay|checkout|book|delete|post|update|draft|write|sync|create|prepare)\b/i.test(lower);
+    const hasPriorSources = list.length > 0 || /\b(then|after|from|using|and update|into)\b/i.test(lower);
     list.push({
       title: 'Read & structure workspace document entries',
       targetApp: /\bsheet/i.test(lower) ? 'Google Sheets' : /\bportal|assignment/i.test(lower) ? 'Course Portal' : 'Google Docs',
       targetUrl: /\bsheet/i.test(lower) ? 'https://sheets.google.com' : 'https://docs.google.com',
+      stage: hasPriorSources ? 2 : 1,
       sequentialEstimateMs: 3800,
       summary: 'Synced structured fields into workspace document and verified formatted rows.',
       requiresHitl: writesForm
@@ -409,6 +415,114 @@ const detectBlueprintsForGoal = (goal: string): SubTaskBlueprint[] => {
     });
   }
 
+  if (/\b(wikipedia|arxiv|research|compare|paper|articles?)\b/i.test(lower) && list.length < 3) {
+    const encoded = encodeURIComponent(goal);
+    list.push({
+      title: 'Extract encyclopedic & academic references',
+      targetApp: 'Wikipedia',
+      targetUrl: `carule://search?q=${encoded}`,
+      stage: 1,
+      sequentialEstimateMs: 3100,
+      summary: `Extracted primary encyclopedic definitions and references for "${goal}".`,
+      steps: [
+        {
+          phase: 'planner',
+          action: 'Plan encyclopedic source lookup',
+          toolName: 'planner.decompose',
+          detail: 'Assign isolated Stage 1 context for reference verification.',
+          durationMs: 320,
+        },
+        {
+          phase: 'browser',
+          action: 'Query & extract reference sections',
+          toolName: 'dom.extract',
+          mmid: '#06',
+          detail: 'Extracted key facts and source citations.',
+          durationMs: 740,
+        },
+        {
+          phase: 'critique',
+          action: 'Verify source citations',
+          toolName: 'critique.verifyGoal',
+          detail: 'Confirmed extracted snippets match source headings.',
+          durationMs: 360,
+        },
+      ],
+    });
+  }
+
+  if (/\blinear\b/i.test(lower) && list.length < 4) {
+    list.push({
+      title: 'Check Linear cycle & issues',
+      targetApp: 'Linear',
+      targetUrl: 'https://linear.app',
+      stage: 1,
+      sequentialEstimateMs: 3300,
+      summary: 'Extracted active cycle tickets and blockers from Linear.',
+      steps: [
+        {
+          phase: 'planner',
+          action: 'Plan Linear context workflow',
+          toolName: 'planner.decompose',
+          detail: 'Bind task to isolated workspace context.',
+          durationMs: 340,
+        },
+        {
+          phase: 'browser',
+          action: 'Read active sprint issues',
+          toolName: 'dom.extract',
+          mmid: '#18',
+          detail: 'Executed action cleanly in isolated session.',
+          durationMs: 820,
+        },
+        {
+          phase: 'critique',
+          action: 'Verify workspace consistency',
+          toolName: 'critique.verifyDom',
+          detail: 'Confirmed final state matches goal criteria.',
+          durationMs: 380,
+        },
+      ],
+    });
+  }
+
+  if (/\bnotion\b/i.test(lower) && list.length < 4) {
+    const hasStageOne = list.some((item) => (item.stage ?? 1) === 1);
+    const hasSeqCue = /\b(then|after|write|draft|summarize|update|into)\b/i.test(lower);
+    list.push({
+      title: 'Update Notion workspace page',
+      targetApp: 'Notion',
+      targetUrl: 'https://www.notion.so',
+      stage: hasStageOne && hasSeqCue ? 2 : 1,
+      sequentialEstimateMs: 3300,
+      summary: 'Structured extracted findings into Notion workspace page.',
+      steps: [
+        {
+          phase: 'planner',
+          action: 'Plan Notion context workflow',
+          toolName: 'planner.decompose',
+          detail: 'Bind task to isolated workspace context.',
+          durationMs: 340,
+        },
+        {
+          phase: 'browser',
+          action: 'Write structured blocks',
+          toolName: 'workspace.writeBlocks',
+          mmid: '#24',
+          detail: 'Synthesized Stage 1 outputs cleanly into Notion page.',
+          durationMs: 820,
+        },
+        {
+          phase: 'critique',
+          action: 'Verify workspace consistency',
+          toolName: 'critique.verifyDom',
+          detail: 'Confirmed final state matches goal criteria.',
+          durationMs: 380,
+        },
+      ],
+    });
+  }
+
   // General multi-source concurrent verification fallback
   if (list.length === 0) {
     const encoded = encodeURIComponent(goal);
@@ -416,7 +530,8 @@ const detectBlueprintsForGoal = (goal: string): SubTaskBlueprint[] => {
       {
         title: 'Inspect primary documentation & live specifications',
         targetApp: 'Wikipedia / Docs',
-        targetUrl: `https://en.wikipedia.org/wiki/Special:Search?search=${encoded}`,
+        targetUrl: `carule://search?q=${encoded}`,
+        stage: 1,
         sequentialEstimateMs: 3200,
         summary: `Verified core references and structured facts for "${goal}".`,
         steps: [
@@ -596,6 +711,73 @@ const finalizeRunIfDone = (runId: string, onCompleted?: (run: TaskRun) => void) 
   const store = useAgentStore.getState();
   const run = store.runs.find((r) => r.id === runId);
   if (!run) return;
+
+  // Check if any completed stage unlocks queued dependent stages (Sequential / Mixed DAG)
+  const queuedStages = run.subTasks
+    .filter((s) => {
+      const ctrl = activeControllers.get(`${runId}:${s.id}`);
+      return Boolean(ctrl?.waitingDependency && !ctrl.cancelled);
+    })
+    .map((s) => s.stage || 1);
+
+  if (queuedStages.length > 0) {
+    const nextStage = Math.min(...queuedStages);
+    const priorTasks = run.subTasks.filter((s) => (s.stage || 1) < nextStage);
+    const priorDone = priorTasks.every(
+      (s) => s.phase === 'completed' || s.phase === 'failed' || s.phase === 'cancelled'
+    );
+    const anyPriorRunning = priorTasks.some(
+      (s) =>
+        s.phase === 'planner' ||
+        s.phase === 'browser' ||
+        s.phase === 'critique' ||
+        s.phase === 'recovery' ||
+        s.phase === 'waiting_hitl'
+    );
+
+    if (priorDone && !anyPriorRunning) {
+      const handoffLabels = priorTasks
+        .filter((s) => s.phase === 'completed')
+        .map((s) => `${s.contextId} (${s.targetApp})`);
+
+      const stageWorkers = run.subTasks.filter((s) => (s.stage || 1) === nextStage);
+      stageWorkers.forEach((worker, idx) => {
+        const key = `${runId}:${worker.id}`;
+        const ctrl = activeControllers.get(key);
+        if (!ctrl || ctrl.cancelled) return;
+        ctrl.waitingDependency = false;
+        ctrl.paused = false;
+
+        store.updateSubTask(runId, worker.id, (curr) => ({
+          ...curr,
+          phase: 'planner',
+          handoffFrom: handoffLabels,
+          currentAction:
+            handoffLabels.length > 0
+              ? `Received handoff from ${handoffLabels.join(', ')}`
+              : 'Starting next stage',
+        }));
+
+        if (handoffLabels.length > 0) {
+          store.appendSubTaskStep(runId, worker.id, {
+            id: `step-handoff-${Date.now().toString(36)}-${idx}`,
+            phase: 'planner',
+            action: `Ingest Stage ${nextStage - 1} handoff`,
+            toolName: 'orchestrator.handoff',
+            detail: `Coordinator passed structured outputs from ${handoffLabels.join(', ')} into ${worker.contextId}.`,
+            status: 'verified',
+            durationMs: 280,
+            timestamp: nowTimeLabel(),
+          });
+        }
+
+        setTimeout(() => advanceSimulatedSubTask(key, onCompleted), 100 + idx * 60);
+      });
+
+      store.updateRun(runId, (curr) => ({ ...curr, status: 'running' }));
+      return;
+    }
+  }
 
   const status = computeOverallStatus(run.subTasks);
   if (status === 'running' || status === 'paused' || status === 'waiting_hitl') {
@@ -994,28 +1176,42 @@ export const executeGoal = async (
     return qaRun;
   }
 
-  // Simulation path: Concurrent Multi-Task Web Execution (Core Carule Novelty)
+  // Simulation path: Automatic AI-Planned Concurrent + Staged Execution (Core Carule Novelty)
   const blueprints = detectBlueprintsForGoal(goal);
-  const subTasks: SubTask[] = blueprints.map((bp, index) => ({
-    id: `${runId}-sub-${index + 1}`,
-    title: bp.title,
-    targetApp: bp.targetApp,
-    targetUrl: bp.targetUrl,
-    contextId: `ctx-${index + 1}`,
-    spaceId: agentStore.activeSpaceId,
-    phase: 'planner',
-    progress: 8,
-    steps: [],
-    currentAction: 'Initializing isolated BrowserContext...',
-    startedAt,
-    sequentialEstimateMs: bp.sequentialEstimateMs,
-  }));
+  const stages = [...new Set(blueprints.map((b) => b.stage || 1))].sort((a, b) => a - b);
+  const firstStage = stages[0] ?? 1;
+
+  const subTasks: SubTask[] = blueprints.map((bp, index) => {
+    const stg = bp.stage || 1;
+    const isInitialStage = stg === firstStage;
+    return {
+      id: `${runId}-sub-${index + 1}`,
+      title: bp.title,
+      targetApp: bp.targetApp,
+      targetUrl: bp.targetUrl,
+      contextId: `ctx-${index + 1}`,
+      spaceId: agentStore.activeSpaceId,
+      stage: stg,
+      phase: isInitialStage ? 'planner' : 'paused',
+      progress: isInitialStage ? 8 : 0,
+      steps: [],
+      currentAction: isInitialStage
+        ? 'Initializing isolated BrowserContext...'
+        : `Queued for Stage ${stg} (waiting for Stage ${stg - 1} handoff)`,
+      startedAt,
+      sequentialEstimateMs: bp.sequentialEstimateMs,
+    };
+  });
 
   const multiRun: TaskRun = {
     id: runId,
     goal,
     intent: 'multi_task_web',
-    intentReason: classification.reason,
+    intentReason:
+      stages.length > 1
+        ? `Supervisor auto-planned ${stages.length} coordinated stages across ${blueprints.length} websites (Parallel + Sequential Handoff).`
+        : classification.reason,
+    topology: stages.length > 1 ? 'coordinated' : 'parallel',
     model,
     spaceId: agentStore.activeSpaceId,
     status: 'running',
@@ -1027,22 +1223,28 @@ export const executeGoal = async (
   agentStore.upsertRun(multiRun);
   options.onRunStarted?.(multiRun);
 
-  // Launch each isolated subtask worker concurrently
+  // Launch Stage 1 workers concurrently; Stage 2+ wake automatically after prior stage finishes
   blueprints.forEach((bp, index) => {
     const subTask = subTasks[index];
     const key = `${runId}:${subTask.id}`;
+    const isInitialStage = (subTask.stage || 1) === firstStage;
+
     activeControllers.set(key, {
       runId,
       subTaskId: subTask.id,
       blueprint: bp,
       nextStepIndex: 0,
-      paused: false,
+      paused: !isInitialStage,
       waitingHitl: false,
       cancelled: false,
+      stage: subTask.stage || 1,
+      waitingDependency: !isInitialStage,
       timer: null,
     });
-    // Slight stagger mimics independent browser contexts booting concurrently
-    setTimeout(() => advanceSimulatedSubTask(key, options.onRunCompleted), 90 + index * 60);
+
+    if (isInitialStage) {
+      setTimeout(() => advanceSimulatedSubTask(key, options.onRunCompleted), 90 + index * 60);
+    }
   });
 
   return multiRun;
@@ -1116,6 +1318,82 @@ export const cancelSubTask = (
     error: 'Cancelled before completion',
   }));
   finalizeRunIfDone(runId, onCompleted);
+};
+
+export const retrySubTask = (
+  runId: string,
+  subTaskId: string,
+  onCompleted?: (run: TaskRun) => void
+) => {
+  const store = useAgentStore.getState();
+  const run = store.runs.find((r) => r.id === runId);
+  const sub = run?.subTasks.find((s) => s.id === subTaskId);
+  if (!run || !sub) return;
+
+  const key = `${runId}:${subTaskId}`;
+  const existingCtrl = activeControllers.get(key);
+  if (existingCtrl?.timer) {
+    clearTimeout(existingCtrl.timer);
+  }
+
+  const bp: SubTaskBlueprint = {
+    title: sub.title,
+    targetApp: sub.targetApp,
+    targetUrl: sub.targetUrl,
+    stage: sub.stage || 1,
+    sequentialEstimateMs: sub.sequentialEstimateMs || 3000,
+    summary: sub.extractedSummary || `Re-verified "${sub.title}" on ${sub.targetApp}.`,
+    steps: [
+      {
+        phase: 'planner',
+        action: `Re-plan ${sub.targetApp} execution`,
+        toolName: 'planner.decompose',
+        detail: `Re-initializing isolated ${sub.contextId} context.`,
+        durationMs: 360,
+      },
+      {
+        phase: 'browser',
+        action: `Re-run DOM actions on ${sub.targetApp}`,
+        toolName: 'dom.execute',
+        mmid: '#14',
+        detail: `Executed fresh verification pass on ${sub.targetUrl}.`,
+        durationMs: 780,
+      },
+      {
+        phase: 'critique',
+        action: 'Verify fresh outcome',
+        toolName: 'critique.verifyDom',
+        detail: 'Confirmed updated state cleanly.',
+        durationMs: 420,
+      },
+    ],
+  };
+
+  store.updateSubTask(runId, subTaskId, (s) => ({
+    ...s,
+    phase: 'planner',
+    progress: 10,
+    steps: [],
+    error: undefined,
+    finishedAt: undefined,
+    currentAction: 'Restarting worker...',
+  }));
+  store.updateRun(runId, (r) => ({ ...r, status: 'running', finishedAt: undefined }));
+
+  activeControllers.set(key, {
+    runId,
+    subTaskId,
+    blueprint: bp,
+    nextStepIndex: 0,
+    paused: false,
+    waitingHitl: false,
+    cancelled: false,
+    stage: sub.stage || 1,
+    waitingDependency: false,
+    timer: null,
+  });
+
+  setTimeout(() => advanceSimulatedSubTask(key, onCompleted), 80);
 };
 
 export const resolveHitl = async (
@@ -1197,4 +1475,165 @@ export const fetchSessions = async (): Promise<TaskRun[]> => {
     }
   }
   return store.runs;
+};
+
+/**
+ * Executes a user-defined multi-site coordinated workflow supporting:
+ * - Different tasks assigned per website
+ * - Concurrent execution within the same stage (Parallel)
+ * - Ordered execution across stages (Sequential / Stage 1 -> Stage 2 -> Stage 3)
+ * - Cross-site structured handoff via the Supervisory Orchestrator
+ */
+export const executeCoordinatedWorkflow = async (
+  rawGoal: string,
+  sites: OrchestrationSiteSpec[],
+  options: ExecuteGoalOptions = {}
+): Promise<TaskRun> => {
+  const goal = rawGoal.trim() || 'Coordinated Multi-Website Workflow';
+  const agentStore = useAgentStore.getState();
+  const browserStore = useBrowserStore.getState();
+  const model = options.model || browserStore.selectedModel;
+
+  const validSites = sites.filter((s) => s.targetUrl.trim() && s.taskPrompt.trim());
+  if (validSites.length === 0) {
+    return executeGoal(goal, { ...options, forceBrowserExecution: true });
+  }
+
+  const runId = `run-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 5)}`;
+  const startedAt = Date.now();
+  const sortedStages = [...new Set(validSites.map((s) => s.stage))].sort((a, b) => a - b);
+  const firstStage = sortedStages[0] ?? 1;
+
+  const blueprints: SubTaskBlueprint[] = validSites.map((site) => {
+    const normalizedUrl = site.targetUrl.startsWith('http') || site.targetUrl.startsWith('carule://')
+      ? site.targetUrl
+      : `https://${site.targetUrl}`;
+    const appName = site.siteLabel.trim() || extractDomain(normalizedUrl);
+    const sendsOrSubmits = /\b(submit|send|pay|checkout|delete|update|write|publish|book)\b/i.test(
+      site.taskPrompt
+    );
+    const ssrf = isLoopbackOrPrivateHost(normalizedUrl) && !agentStore.securityPolicy.allowLoopbackDev;
+
+    return {
+      title: site.taskPrompt.trim(),
+      targetApp: appName,
+      targetUrl: normalizedUrl,
+      sequentialEstimateMs: 3200,
+      summary: `${appName}: Completed "${site.taskPrompt.trim()}" in Stage ${site.stage}.`,
+      requiresHitl: ssrf
+        ? {
+            kind: 'url_policy',
+            risk: 'critical',
+            title: `SSRF / Loopback Blocked on ${appName}`,
+            description: 'Target resolves to a local/private address under url-policy.js.',
+            tool: 'urlPolicy.validate',
+            payloadSummary: normalizedUrl,
+          }
+        : sendsOrSubmits && agentStore.securityPolicy.hitlMode !== 'minimal'
+        ? {
+            kind: 'sensitive_action',
+            risk: 'high',
+            title: `Approve Mutation on ${appName}`,
+            description: `Worker is ready to execute "${site.taskPrompt.trim()}" inside isolated context.`,
+            tool: 'actions.submit',
+            mmid: '#31',
+            payloadSummary: `${appName}: ${site.taskPrompt.trim()}`,
+          }
+        : undefined,
+      steps: [
+        {
+          phase: 'planner',
+          action: `Plan task on ${appName}`,
+          toolName: 'planner.decompose',
+          detail: `Stage ${site.stage}: Prepare DOM strategy for "${site.taskPrompt.trim()}".`,
+          durationMs: 420,
+        },
+        {
+          phase: 'browser',
+          action: `Navigate & execute on ${appName}`,
+          toolName: 'dom.execute',
+          mmid: '#14',
+          detail: `Executed isolated actions on ${normalizedUrl}.`,
+          durationMs: 920,
+        },
+        {
+          phase: 'critique',
+          action: `Verify outcome & publish to coordinator`,
+          toolName: 'critique.verifyGoal',
+          detail: `Validated output for ${appName} and emitted handoff payload to orchestrator.`,
+          durationMs: 480,
+        },
+      ],
+    };
+  });
+
+  const subTasks: SubTask[] = validSites.map((site, idx) => {
+    const bp = blueprints[idx];
+    const isInitialStage = site.stage === firstStage;
+    const prevStageIds = validSites
+      .filter((other) => other.stage < site.stage)
+      .map((other) => `sub-${runId}-${other.id}`);
+
+    return {
+      id: `sub-${runId}-${site.id}`,
+      title: bp.title,
+      targetApp: bp.targetApp,
+      targetUrl: bp.targetUrl,
+      contextId: `ctx-${idx + 1}`,
+      spaceId: site.spaceId || agentStore.activeSpaceId,
+      stage: site.stage,
+      dependsOn: prevStageIds,
+      phase: isInitialStage ? 'planner' : 'paused',
+      progress: 0,
+      steps: [],
+      currentAction: isInitialStage
+        ? `Booting isolated ctx-${idx + 1}...`
+        : `Queued for Stage ${site.stage} (waits for Stage ${site.stage - 1})`,
+      startedAt,
+      sequentialEstimateMs: bp.sequentialEstimateMs,
+    };
+  });
+
+  const multiRun: TaskRun = {
+    id: runId,
+    goal,
+    intent: 'multi_task_web',
+    intentReason: `Coordinated ${sortedStages.length}-stage workflow across ${validSites.length} isolated contexts (${
+      sortedStages.length > 1 ? 'Parallel + Sequential Handoff' : 'Full Parallel Dispatch'
+    }).`,
+    model,
+    spaceId: agentStore.activeSpaceId,
+    status: 'running',
+    subTasks,
+    createdAt: nowTimeLabel(),
+    startedAt,
+  };
+
+  agentStore.upsertRun(multiRun);
+  options.onRunStarted?.(multiRun);
+
+  subTasks.forEach((sub, index) => {
+    const bp = blueprints[index];
+    const key = `${runId}:${sub.id}`;
+    const isInitialStage = (sub.stage || 1) === firstStage;
+
+    activeControllers.set(key, {
+      runId,
+      subTaskId: sub.id,
+      blueprint: bp,
+      nextStepIndex: 0,
+      paused: !isInitialStage,
+      waitingHitl: false,
+      cancelled: false,
+      stage: sub.stage || 1,
+      waitingDependency: !isInitialStage,
+      timer: null,
+    });
+
+    if (isInitialStage) {
+      setTimeout(() => advanceSimulatedSubTask(key, options.onRunCompleted), 90 + index * 60);
+    }
+  });
+
+  return multiRun;
 };

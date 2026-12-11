@@ -7,6 +7,7 @@ import type {
   ObstacleAlert,
   SecurityPolicySettings,
   SubTask,
+  TabChatThread,
   TaskRun,
   TaskStep,
   WorkspaceSpace,
@@ -199,37 +200,149 @@ const SEED_RUN: TaskRun = {
         },
       ],
     },
+    {
+      id: 'sub-seed-3',
+      title: 'Sync sprint milestones in Project Sheet',
+      targetApp: 'Google Sheets',
+      targetUrl: 'https://sheets.google.com',
+      contextId: 'ctx-3',
+      spaceId: 'space-work',
+      phase: 'completed',
+      progress: 100,
+      currentAction: 'Updated milestone status rows',
+      startedAt: nowTs - 184200,
+      finishedAt: nowTs - 180200,
+      sequentialEstimateMs: 4100,
+      extractedSummary: 'Synced 3 GitHub issues and Friday 18:00 deadline into Sheet rows 12–14.',
+      extractedFields: { Source: 'Project Sheet', Rows: 'Rows 12–14', State: 'Verified' },
+      citations: [{ label: 'Google Sheets Tracker', url: 'https://sheets.google.com' }],
+      steps: [
+        {
+          id: 'step-s3-1',
+          phase: 'planner',
+          action: 'Locate sprint milestone range',
+          toolName: 'planner.decompose',
+          detail: 'Isolate ctx-3 in persist:work for spreadsheet row update.',
+          status: 'verified',
+          durationMs: 410,
+          timestamp: '17:20',
+        },
+        {
+          id: 'step-s3-2',
+          phase: 'browser',
+          action: 'Update status cells',
+          toolName: 'sheets.updateRange',
+          mmid: '#61',
+          url: 'https://sheets.google.com',
+          detail: 'Wrote sprint issue IDs and Friday deadline into range B12:D14.',
+          status: 'verified',
+          durationMs: 2520,
+          timestamp: '17:20',
+        },
+        {
+          id: 'step-s3-3',
+          phase: 'critique',
+          action: 'Verify cell formulas & totals',
+          toolName: 'critique.verifyDom',
+          detail: 'Confirmed updated cells match GitHub and Mail records.',
+          status: 'verified',
+          durationMs: 1170,
+          timestamp: '17:20',
+        },
+      ],
+    },
+    {
+      id: 'sub-seed-4',
+      title: 'Cross-reference Browser Isolation spec',
+      targetApp: 'Wikipedia',
+      targetUrl: 'carule://search?q=Playwright+browser+context+isolation',
+      contextId: 'ctx-4',
+      spaceId: 'space-research',
+      phase: 'completed',
+      progress: 100,
+      currentAction: 'Summarized isolation reference notes',
+      startedAt: nowTs - 184200,
+      finishedAt: nowTs - 180400,
+      sequentialEstimateMs: 3600,
+      extractedSummary: 'Verified context partitioning guidelines for multi-session browser workers.',
+      extractedFields: { Source: 'Reference Search', Citations: '2 sources', State: 'Verified' },
+      citations: [
+        {
+          label: 'Context Isolation Reference',
+          url: 'carule://search?q=Playwright+browser+context+isolation',
+        },
+      ],
+      steps: [
+        {
+          id: 'step-s4-1',
+          phase: 'planner',
+          action: 'Query reference architecture notes',
+          toolName: 'planner.decompose',
+          detail: 'Run read-only lookup in ctx-4 without touching persist:work.',
+          status: 'verified',
+          durationMs: 350,
+          timestamp: '17:20',
+        },
+        {
+          id: 'step-s4-2',
+          phase: 'browser',
+          action: 'Extract isolation guidelines',
+          toolName: 'dom.extract',
+          mmid: '#8',
+          url: 'carule://search?q=Playwright+browser+context+isolation',
+          detail: 'Collected storage-partitioning constraints and worker limits.',
+          status: 'verified',
+          durationMs: 2210,
+          timestamp: '17:20',
+        },
+        {
+          id: 'step-s4-3',
+          phase: 'critique',
+          action: 'Cross-check citation links',
+          toolName: 'critique.verifyGoal',
+          detail: 'Confirmed reference metadata and attached citation.',
+          status: 'verified',
+          durationMs: 1040,
+          timestamp: '17:20',
+        },
+      ],
+    },
   ],
   aggregatedResult: {
     summary:
-      'Completed concurrent inspection across GitHub (ctx-1) and Gmail (ctx-2), syncing 3 open sprint issues with the Friday 18:00 advisor review milestone.',
+      'Completed concurrent inspection across GitHub (ctx-1), Gmail (ctx-2), Google Sheets (ctx-3), and Reference Search (ctx-4), syncing 3 open sprint issues with the Friday 18:00 advisor review milestone.',
     bullets: [
       'GitHub (ctx-1): Verified 3 open high-priority issues ready for sprint tracking.',
       'Gmail (ctx-2): Extracted Friday 18:00 review milestone and checklist items concurrently.',
-      'No cross-context state leakage occurred between isolated browser contexts.',
+      'Google Sheets (ctx-3): Synced sprint issues and deadline into project tracker rows 12–14.',
+      'Reference Search (ctx-4): Cross-referenced browser context isolation constraints.',
     ],
     table: {
       columns: ['Context', 'Application', 'Extracted Result', 'Status'],
       rows: [
         ['ctx-1', 'GitHub', '3 priority issues extracted', 'Verified'],
         ['ctx-2', 'Gmail', 'Friday 18:00 review deadline captured', 'Verified'],
+        ['ctx-3', 'Google Sheets', 'Rows 12–14 updated with sprint milestones', 'Verified'],
+        ['ctx-4', 'Wikipedia', 'Isolation constraints verified', 'Verified'],
       ],
     },
     citations: [
       { label: 'GitHub Issues', url: 'https://github.com/issues' },
       { label: 'Gmail Workspace', url: 'https://mail.google.com' },
+      { label: 'Google Sheets Tracker', url: 'https://sheets.google.com' },
+      { label: 'Context Isolation Reference', url: 'carule://search?q=Playwright+browser+context+isolation' },
     ],
     markdown:
-      '## Concurrent Run Summary\n\n- **GitHub (`ctx-1`)**: 3 priority issues extracted\n- **Gmail (`ctx-2`)**: Friday 18:00 review deadline captured\n',
+      '## Concurrent Run Summary\n\n- **GitHub (`ctx-1`)**: 3 priority issues extracted\n- **Gmail (`ctx-2`)**: Friday 18:00 review deadline captured\n- **Google Sheets (`ctx-3`)**: Rows 12–14 updated with sprint milestones\n- **Wikipedia (`ctx-4`)**: Isolation constraints verified\n',
   },
   metrics: {
     concurrentDurationMs: 4200,
-    sequentialEstimateMs: 7900,
-    timeSavedMs: 3700,
-    speedupPercent: 47,
-    totalSteps: 6,
+    sequentialEstimateMs: 15600,
+    timeSavedMs: 11400,
+    speedupPercent: 73,
+    totalSteps: 12,
     recoveredSteps: 0,
-    tokenBudgetUsed: 1840,
+    tokenBudgetUsed: 2640,
     tokenBudgetLimit: 16000,
   },
 };
@@ -258,6 +371,7 @@ export interface AgentStoreState {
   securityPolicy: SecurityPolicySettings;
   executionMode: ExecutionMode;
   backendUrl: string;
+  tabChats: Record<string, TabChatThread>;
 
   setActiveRunId: (runId: string | null) => void;
   upsertRun: (run: TaskRun) => void;
@@ -276,12 +390,14 @@ export interface AgentStoreState {
   updateSecurityPolicy: (updates: Partial<SecurityPolicySettings>) => void;
   setExecutionMode: (mode: ExecutionMode) => void;
   setBackendUrl: (url: string) => void;
+  setTabChatThread: (tabId: string, updater: (prev: TabChatThread) => TabChatThread) => void;
+  clearTabChat: (tabId: string) => void;
   clearRuns: () => void;
 }
 
 export const useAgentStore = create<AgentStoreState>((set) => ({
   runs: [SEED_RUN],
-  activeRunId: SEED_RUN.id,
+  activeRunId: null,
   pendingHitl: [],
   obstacles: [],
   selectedElementTarget: null,
@@ -291,6 +407,7 @@ export const useAgentStore = create<AgentStoreState>((set) => ({
   securityPolicy: loadSecurityPolicy(),
   executionMode: (safeGetStorage(MODE_STORAGE_KEY) as ExecutionMode) || 'simulation',
   backendUrl: safeGetStorage(BACKEND_URL_KEY) || 'http://localhost:8000',
+  tabChats: {},
 
   setActiveRunId: (runId) => set({ activeRunId: runId }),
 
@@ -409,5 +526,30 @@ export const useAgentStore = create<AgentStoreState>((set) => ({
     set({ backendUrl: clean });
   },
 
-  clearRuns: () => set({ runs: [], activeRunId: null, pendingHitl: [], obstacles: [] }),
+  setTabChatThread: (tabId, updater) =>
+    set((state) => {
+      const existing: TabChatThread = state.tabChats[tabId] || {
+        tabId,
+        contextName: 'Active Tab',
+        isCustomContext: false,
+        activeRunId: null,
+        messages: [],
+        updatedAt: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+      };
+      return {
+        tabChats: {
+          ...state.tabChats,
+          [tabId]: updater(existing),
+        },
+      };
+    }),
+
+  clearTabChat: (tabId) =>
+    set((state) => {
+      const next = { ...state.tabChats };
+      delete next[tabId];
+      return { tabChats: next };
+    }),
+
+  clearRuns: () => set({ runs: [], activeRunId: null, pendingHitl: [], obstacles: [], tabChats: {} }),
 }));

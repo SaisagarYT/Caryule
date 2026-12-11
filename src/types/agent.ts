@@ -42,6 +42,9 @@ export interface SubTask {
   targetUrl: string;
   contextId: string;
   spaceId: string;
+  stage?: number;
+  dependsOn?: string[];
+  handoffFrom?: string[];
   phase: TaskPhase;
   progress: number;
   steps: TaskStep[];
@@ -114,11 +117,14 @@ export interface BenchmarkMetrics {
   tokenBudgetLimit: number;
 }
 
+export type ExecutionTopology = 'separate' | 'parallel' | 'coordinated';
+
 export interface TaskRun {
   id: string;
   goal: string;
   intent: IntentRoute;
   intentReason: string;
+  topology?: ExecutionTopology;
   model: AgentModel;
   spaceId: string;
   status: TaskRunStatus;
@@ -163,4 +169,42 @@ export interface AgentTargetElement {
   selector: string;
   label: string;
   url: string;
+}
+
+export interface TabChatSource {
+  id: string;
+  title: string;
+  url?: string;
+  favicon?: string;
+  domain?: string;
+}
+
+export interface TabChatMessage {
+  id: string;
+  role: 'user' | 'assistant';
+  text?: string;
+  runId?: string;
+  targetLabel?: string;
+  thoughtTime?: string;
+  thoughtDetails?: string;
+  sources?: TabChatSource[];
+  timestamp?: string;
+}
+
+export interface OrchestrationSiteSpec {
+  id: string;
+  siteLabel: string;
+  targetUrl: string;
+  taskPrompt: string;
+  stage: number;
+  spaceId: string;
+}
+
+export interface TabChatThread {
+  tabId: string;
+  contextName: string;
+  isCustomContext: boolean;
+  activeRunId: string | null;
+  messages: TabChatMessage[];
+  updatedAt: string;
 }
