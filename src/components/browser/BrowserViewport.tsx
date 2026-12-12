@@ -24,9 +24,9 @@ export const BrowserViewport: React.FC<BrowserViewportProps> = ({
   const activeTab = tabs.find((t) => t.id === activeTabId) || tabs[0];
   const isElectron = typeof window !== 'undefined' && Boolean(window.electronAPI);
 
-  // Sync stage dimensions with Electron WebContentsView / BrowserView
+  // Sync stage dimensions with Electron WebContentsView / BrowserView ONLY on Single Browser page
   useEffect(() => {
-    if (!isElectron || !window.electronAPI) return;
+    if (!isElectron || !window.electronAPI || activePage !== 'single-browser') return;
 
     const syncBounds = () => {
       if (!stageRef.current || !window.electronAPI) return;
@@ -49,7 +49,7 @@ export const BrowserViewport: React.FC<BrowserViewportProps> = ({
     }
 
     const unsubscribe = window.electronAPI.onNavigationState((state) => {
-      if (state.tabId && state.url) {
+      if (state.tabId && state.url && !state.tabId.startsWith('watch-')) {
         updateTab(state.tabId, {
           url: state.url,
           title: state.title || state.url,
@@ -71,15 +71,19 @@ export const BrowserViewport: React.FC<BrowserViewportProps> = ({
       unsubscribe();
       if (unsubscribeOpen) unsubscribeOpen();
     };
-  }, [isElectron, updateTab, openTab]);
+  }, [isElectron, activePage, updateTab, openTab]);
 
   // Handle showing/hiding native Chromium webview based on activePage, url, and HITL modal state
   useEffect(() => {
     if (!isElectron || !window.electronAPI) return;
 
-    if (activePage === 'single-browser' && activeTab?.url && pendingHitlCount === 0) {
-      window.electronAPI.showWebview(activeTabId);
-    } else {
+    if (activePage === 'single-browser') {
+      if (activeTab?.url && pendingHitlCount === 0) {
+        window.electronAPI.showWebview(activeTabId);
+      } else {
+        window.electronAPI.hideWebview();
+      }
+    } else if (activePage !== 'multi-browser') {
       window.electronAPI.hideWebview();
     }
   }, [isElectron, activePage, activeTabId, activeTab?.url, pendingHitlCount]);

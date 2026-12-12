@@ -21,6 +21,7 @@ interface SaaSComposerProps {
   orbSize?: 'sm' | 'md';
   rows?: number;
   className?: string;
+  bodyContent?: React.ReactNode;
 }
 
 /**
@@ -47,6 +48,7 @@ export const SaaSComposer: React.FC<SaaSComposerProps> = ({
   orbSize = 'md',
   rows = 1,
   className = '',
+  bodyContent,
 }) => {
   const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
     if (onKeyDown) {
@@ -79,16 +81,18 @@ export const SaaSComposer: React.FC<SaaSComposerProps> = ({
         {!compact && topTray && <div className="saas-bezel-top">{topTray}</div>}
 
         <div className="saas-composer-card">
-          <textarea
-            ref={textareaRef}
-            rows={rows}
-            className="saas-composer-textarea"
-            placeholder={placeholder}
-            aria-label={ariaLabel}
-            value={value}
-            onChange={(e) => onChange(e.target.value, e.target)}
-            onKeyDown={handleKeyDown}
-          />
+          {bodyContent ?? (
+            <textarea
+              ref={textareaRef}
+              rows={rows}
+              className="saas-composer-textarea"
+              placeholder={placeholder}
+              aria-label={ariaLabel}
+              value={value}
+              onChange={(e) => onChange(e.target.value, e.target)}
+              onKeyDown={handleKeyDown}
+            />
+          )}
 
           <div className="saas-composer-toolbar">
             <div className="saas-composer-tools-left">{leftTools}</div>

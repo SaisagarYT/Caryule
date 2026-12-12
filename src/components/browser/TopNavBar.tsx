@@ -4,12 +4,9 @@ import {
   ChevronRight,
   RotateCw,
   Home,
-  Plus,
   Search,
   Lock,
   PanelRight,
-  Sun,
-  Moon,
 } from 'lucide-react';
 import { useBrowserStore } from '../../store/useBrowserStore';
 import { isSearchQueryUrl, extractSearchQuery } from '../../services/searchEngine';
@@ -28,8 +25,6 @@ export const TopNavBar: React.FC = () => {
     navigateActiveTab,
     isAIChatSidebarOpen,
     toggleAIChatSidebar,
-    theme,
-    toggleTheme,
   } = useBrowserStore();
 
   const activeTab = tabs.find((t) => t.id === activeTabId) || tabs[0];
@@ -166,32 +161,14 @@ export const TopNavBar: React.FC = () => {
           )}
         </form>
 
-        {/* Right Action Group: New Tab, Home & Sidebar Toggle attached in single pod */}
+        {/* Right Action Group: Home & AI Copilot Toggle */}
         <div className="top-right-group" aria-label="Page Actions and Sidebar Toggle">
           <div className="nav-capsule-pod top-home-pod">
             <button
               type="button"
               className="nav-tool-btn"
-              onClick={toggleTheme}
-              title={`Switch to ${theme === 'dark' ? 'Light' : 'Dark'} Mode`}
-              aria-label="Toggle Theme"
-            >
-              {theme === 'dark' ? <Sun size={14} strokeWidth={2} /> : <Moon size={14} strokeWidth={2} />}
-            </button>
-            <button
-              type="button"
-              className="nav-tool-btn"
-              onClick={() => openTab('', 'New Tab')}
-              title="New Tab (Ctrl+T)"
-              aria-label="New Tab"
-            >
-              <Plus size={15} strokeWidth={2.2} />
-            </button>
-            <button
-              type="button"
-              className="nav-tool-btn"
               onClick={goHome}
-              title="Zen Home"
+              title="Home"
               aria-label="Home"
             >
               <Home size={14} strokeWidth={2} />
@@ -200,13 +177,14 @@ export const TopNavBar: React.FC = () => {
               type="button"
               className={`nav-tool-btn ${isAIChatSidebarOpen ? 'is-active' : ''}`}
               onClick={toggleAIChatSidebar}
-              title={isAIChatSidebarOpen ? 'Close Agentic Chat' : 'Open Agentic Chat (Panel)'}
+              title={isAIChatSidebarOpen ? 'Close AI Copilot' : 'Open AI Copilot'}
               aria-label="Toggle Agentic Chat Sidebar"
             >
               <PanelRight size={14} strokeWidth={2} />
             </button>
           </div>
         </div>
+        {isLoading && <span className="top-loading-line" aria-hidden="true" />}
       </div>
     </header>
   );

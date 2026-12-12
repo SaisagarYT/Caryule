@@ -31,6 +31,7 @@
 
 /* Row 2: Navigation Toolbar (< > ⟳, Omnibar Search & Actions) */
 .top-toolbar-row {
+  position: relative;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -45,17 +46,38 @@
   -webkit-app-region: no-drag;
 }
 
-/* Floating Dark Capsule Pods: Left (< > ⟳) and Right (⌂ +) */
+.top-loading-line {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -1px;
+  height: 1.5px;
+  background: linear-gradient(90deg, transparent 0%, var(--text-3) 50%, transparent 100%);
+  background-size: 55% 100%;
+  animation: top-bar-slide 1.25s ease-in-out infinite;
+  pointer-events: none;
+}
+
+@keyframes top-bar-slide {
+  0% {
+    background-position: -60% 0;
+  }
+  100% {
+    background-position: 160% 0;
+  }
+}
+
+/* Monochrome Navigation Capsule Pods */
 .nav-capsule-pod {
   display: flex;
   align-items: center;
   gap: 2px;
   height: 34px;
   padding: 0 4px;
-  background: var(--saas-surface-card-bg);
-  border: 1px solid var(--chrome-border);
+  background: var(--saas-card-bg);
+  border: 1px solid var(--saas-card-border);
   border-radius: 10px;
-  box-shadow: var(--saas-surface-card-shadow);
+  box-shadow: var(--saas-card-shadow);
   pointer-events: auto;
   flex-shrink: 0;
 }
@@ -132,18 +154,18 @@
 }
 
 .nav-tool-btn.is-active {
-  background-color: var(--attention-subtle);
-  color: var(--attention);
-  border: 1px solid var(--attention-border);
+  background-color: var(--saas-tray-bg);
+  color: var(--text);
+  border: 1px solid var(--line-strong);
 }
 
 .nav-tool-btn.is-active:hover {
-  background-color: var(--attention-subtle);
-  color: var(--attention);
+  background-color: var(--surface-2);
+  color: var(--text);
 }
 
 .top-search-bar:focus-within {
-  background-color: var(--surface-3);
+  background-color: var(--saas-card-bg);
   border-color: var(--line-strong);
   box-shadow: var(--shadow-raised);
 }

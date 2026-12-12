@@ -17,18 +17,15 @@ import {
   Globe,
   Sparkles,
   FileText,
-  Table2,
-  Plus,
   Mic,
   Pause,
   Play,
-  Crosshair,
 } from 'lucide-react';
 import { useBrowserStore } from '../../store/useBrowserStore';
 import { useAgentStore } from '../../store/useAgentStore';
 import { useVoiceDictation } from '../../hooks/useVoiceDictation';
 import { ModelSelector } from '../common/ModelSelector';
-import { OrbActionButton } from '../common/OrbActionButton';
+import { SaaSComposer } from '../common/SaaSComposer';
 import {
   cancelSubTask,
   executeGoal,
@@ -37,7 +34,6 @@ import {
 } from '../../services/agentApi';
 import type { TabChatMessage, TaskRun } from '../../types/agent';
 import { ConcurrentRunView } from './ConcurrentRunView';
-import { TargetScopePicker } from './TargetScopePicker';
 import './AIChatSidebar.css';
 
 interface SourceItem {
@@ -121,8 +117,6 @@ export const AIChatSidebar: React.FC = () => {
     runs,
     spaces,
     activeSpaceId,
-    selectedElementTarget,
-    setSelectedElementTarget,
     setActiveRunId,
     tabChats,
     setTabChatThread,
@@ -187,7 +181,6 @@ export const AIChatSidebar: React.FC = () => {
   const [feedback, setFeedback] = useState<Record<string, 'up' | 'down'>>({});
   const [hoveredThumbsUp, setHoveredThumbsUp] = useState<string | null>(null);
   const [attachedFiles, setAttachedFiles] = useState<string[]>([]);
-  const [isSelectingElement, setIsSelectingElement] = useState(false);
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
@@ -320,15 +313,10 @@ export const AIChatSidebar: React.FC = () => {
     effectiveContext: string,
     forceBrowserExecution = false
   ) => {
-    const targetSummary = selectedElementTarget
-      ? `${selectedElementTarget.label} (${selectedElementTarget.mmid})`
-      : undefined;
-
     const userMsg: ChatMessage = {
       id: `user-${Date.now()}`,
       role: 'user',
       text: query,
-      targetLabel: targetSummary,
       timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
     };
 
@@ -338,35 +326,28 @@ export const AIChatSidebar: React.FC = () => {
     setActiveRunningPrompt(query);
     setAttachedFiles([]);
     setShowContextPicker(false);
-    setIsSelectingElement(false);
 
     if (textareaRef.current) {
       textareaRef.current.style.height = 'auto';
     }
 
-    const goalWithTarget = selectedElementTarget
-      ? `${query} [Target: ${selectedElementTarget.label} ${selectedElementTarget.selector}]`
-      : query;
-
-    await executeGoal(goalWithTarget, {
+    await executeGoal(query, {
       model: selectedModel,
       forceBrowserExecution,
       onRunStarted: (run: TaskRun) => {
         setActiveSidebarRunId(run.id);
+        const isMulti = run.intent === 'multi_task_web';
         setMessages((prev) => [
           ...prev,
           {
             id: `assistant-${run.id}`,
             role: 'assistant',
             runId: run.id,
-            thoughtTime:
-              run.intent === 'fast_qa'
-                ? 'Fast Q&A route'
-                : run.intent === 'navigate'
-                ? 'Direct URL route'
-                : `Decomposed into ${run.subTasks.length} isolated contexts`,
-            thoughtDetails: run.intentReason,
-            sources: runSources,
+            thoughtTime: isMulti
+              ? `Decomposed into ${run.subTasks.length} isolated contexts`
+              : undefined,
+            thoughtDetails: isMulti ? run.intentReason : undefined,
+            sources: isMulti ? runSources : [],
             timestamp: run.createdAt,
           },
         ]);
@@ -425,12 +406,10 @@ export const AIChatSidebar: React.FC = () => {
     }
   };
 
-  const handleInputChange = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
-    setInput(e.target.value);
-    if (textareaRef.current) {
-      textareaRef.current.style.height = 'auto';
-      textareaRef.current.style.height = `${Math.min(textareaRef.current.scrollHeight, 120)}px`;
-    }
+  const handleInputChange = (nextValue: string, target: HTMLTextAreaElement) => {
+    setInput(nextValue);
+    target.style.height = 'auto';
+    target.style.height = `${Math.min(target.scrollHeight, 120)}px`;
   };
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
@@ -542,8 +521,13 @@ export const AIChatSidebar: React.FC = () => {
     }
   };
 
-  // Quick prompt recommendations showcasing Fast Q&A + Concurrent Multi-App Execution + Guardrails
+  // Quick prompt recommendations showcasing Page Summary + Concurrent Multi-App Execution + Guardrails
   const quickPrompts: Array<{ label: string; query: string; context?: string }> = [
+    {
+      label: `Summarize ${contextName}`,
+      query: `Provide a concise summary of ${contextName} and highlight key takeaways.`,
+      context: contextName,
+    },
     {
       label: 'Multi-App: GitHub issues & Mail deadlines',
       query: 'Check GitHub issues and inspect Gmail inbox deadlines concurrently',
@@ -553,16 +537,6 @@ export const AIChatSidebar: React.FC = () => {
       label: 'Guardrail Demo: Submit form approval check',
       query: 'Update Google Sheets milestone row and submit form',
       context: 'Workspace HITL',
-    },
-    {
-      label: `Summarize ${contextName}`,
-      query: `Provide a detailed summary of ${contextName} and highlight core takeaways.`,
-      context: contextName,
-    },
-    {
-      label: 'Fast Q&A: What is HTTP 429?',
-      query: 'What does HTTP 429 Too Many Requests mean and how should clients retry?',
-      context: 'Fast Knowledge',
     },
   ];
 
@@ -757,12 +731,6 @@ export const AIChatSidebar: React.FC = () => {
               return (
                 <div key={m.id} className="clean-user-row">
                   <div className="clean-user-bubble">
-                    {m.targetLabel && (
-                      <div className="clean-user-target-tag">
-                        <Crosshair size={10} />
-                        <span>{m.targetLabel}</span>
-                      </div>
-                    )}
                     <p className="clean-user-text">{m.text}</p>
                   </div>
                 </div>
@@ -1004,28 +972,91 @@ export const AIChatSidebar: React.FC = () => {
           <div ref={messagesEndRef} />
         </div>
 
-        {/* 3. Floating Prompt Design Input Bar (Matching Exact Reference Layout & Architecture) */}
+        {/* 3. Unified 2.5D SaaS Composer */}
         <div className="clean-composer-wrapper">
-          <div
-            className={`prompt-design-card ${
-              agentStatus === 'running'
-                ? 'is-running-card'
-                : agentStatus === 'paused'
-                ? 'is-paused-card'
-                : 'is-idle-card'
-            }`}
-          >
-            {/* Status Header Banner: Shown only when running or paused */}
-            <AnimatePresence>
-              {agentStatus !== 'idle' && (
-                <motion.div
-                  key="prompt-status-banner"
-                  initial={{ height: 0, opacity: 0 }}
-                  animate={{ height: 'auto', opacity: 1 }}
-                  exit={{ height: 0, opacity: 0 }}
-                  transition={{ duration: 0.2 }}
-                  className={`prompt-status-banner ${agentStatus === 'paused' ? 'is-paused' : 'is-running'}`}
-                >
+          <input
+            ref={fileInputRef}
+            type="file"
+            multiple
+            className="hidden"
+            style={{ display: 'none' }}
+            onChange={handleFileSelect}
+          />
+
+          <SaaSComposer
+            className={`sidebar-saas-composer ${agentStatus !== 'idle' ? `is-${agentStatus}-composer` : ''}`}
+            rows={2}
+            orbSize="sm"
+            textareaRef={textareaRef}
+            value={input}
+            onChange={handleInputChange}
+            onKeyDown={handleKeyDown}
+            onSubmit={() => {
+              if (input.trim()) handleSend();
+            }}
+            isRunning={agentStatus !== 'idle'}
+            onStop={handleStop}
+            disableSend={agentStatus === 'idle' && !input.trim()}
+            placeholder="Ask anything, summarize this tab, or run a task..."
+            ariaLabel="AI Sidebar Prompt"
+            popover={
+              <>
+                <AnimatePresence>
+                  {showContextPicker && tabs.length > 1 && (
+                    <motion.div
+                      ref={contextPickerRef}
+                      className="prompt-context-dropdown"
+                      initial={{ opacity: 0, y: 4, scale: 0.98 }}
+                      animate={{ opacity: 1, y: 0, scale: 1 }}
+                      exit={{ opacity: 0, y: 4, scale: 0.98 }}
+                      transition={{ duration: 0.15 }}
+                    >
+                      <div className="prompt-dropdown-header">Switch Tab Context</div>
+                      {tabs.map((tab) => (
+                        <button
+                          key={tab.id}
+                          type="button"
+                          className={`prompt-dropdown-item ${contextName === (tab.title || 'Active Tab') ? 'is-active' : ''}`}
+                          onClick={() => {
+                            setContextName(tab.title || tab.url || 'Active Tab');
+                            setIsCustomContext(tab.id !== activeTabId);
+                            setShowContextPicker(false);
+                          }}
+                        >
+                          {tab.favicon ? (
+                            <img src={tab.favicon} alt="" className="w-3.5 h-3.5 rounded-sm shrink-0" />
+                          ) : (
+                            <Globe size={13} className="text-[var(--text-2)] shrink-0" />
+                          )}
+                          <span>{tab.title || tab.url || 'New Tab'}</span>
+                        </button>
+                      ))}
+                    </motion.div>
+                  )}
+                </AnimatePresence>
+
+                {attachedFiles.length > 0 && (
+                  <div className="prompt-attached-chips-row">
+                    {attachedFiles.map((fname, fidx) => (
+                      <span key={fidx} className="prompt-file-chip">
+                        <FileText size={11} className="text-[var(--text-2)] shrink-0" />
+                        <span className="prompt-file-chip-name">{fname}</span>
+                        <button
+                          type="button"
+                          className="prompt-file-chip-remove"
+                          onClick={() => setAttachedFiles((prev) => prev.filter((_, idx) => idx !== fidx))}
+                        >
+                          <X size={10} />
+                        </button>
+                      </span>
+                    ))}
+                  </div>
+                )}
+              </>
+            }
+            topTray={
+              agentStatus !== 'idle' ? (
+                <div className={`prompt-status-banner ${agentStatus === 'paused' ? 'is-paused' : 'is-running'}`}>
                   <div className="prompt-status-left">
                     <BotStateIcon isRunning={agentStatus === 'running'} isPaused={agentStatus === 'paused'} />
                     <span className="prompt-status-text">
@@ -1035,10 +1066,9 @@ export const AIChatSidebar: React.FC = () => {
                         ? 'Paused'
                         : runningSubTasksCount > 1
                         ? `Running ${runningSubTasksCount} contexts...`
-                        : 'Running ...'}
+                        : 'Thinking...'}
                     </span>
                   </div>
-
                   {activeRun?.status !== 'waiting_hitl' && (
                     <button
                       type="button"
@@ -1060,256 +1090,67 @@ export const AIChatSidebar: React.FC = () => {
                       )}
                     </button>
                   )}
-                </motion.div>
-              )}
-            </AnimatePresence>
-
-            {/* Inner Prompt Card Body */}
-            <div className="prompt-card-body">
-              {/* Context Row: Context Pill + Dashed Add Button */}
-              <div className="prompt-context-row">
-                <button
-                  type="button"
-                  className="prompt-context-pill"
-                  onClick={() => setShowContextPicker((prev) => !prev)}
-                  title={`Active context: ${contextName}`}
-                >
-                  {contextName.toLowerCase().includes('competitor') || contextName.toLowerCase().includes('table') ? (
-                    <Table2 size={13} className="text-[var(--text-2)] shrink-0" strokeWidth={1.8} />
-                  ) : (
-                    <Globe size={13} className="text-[var(--text-2)] shrink-0" strokeWidth={1.8} />
-                  )}
-                  <span className="prompt-context-pill-text">{contextName}</span>
-                </button>
-
-                <button
-                  type="button"
-                  className="prompt-add-context-btn"
-                  onClick={() => setShowContextPicker((prev) => !prev)}
-                  title="Add more context sources"
-                  aria-label="Add context"
-                >
-                  <Plus size={13} strokeWidth={2.2} />
-                </button>
-              </div>
-
-              {/* Context Picker Dropdown */}
-              <AnimatePresence>
-                {showContextPicker && (
-                  <motion.div
-                    ref={contextPickerRef}
-                    className="prompt-context-dropdown"
-                    initial={{ opacity: 0, y: -4, scale: 0.98 }}
-                    animate={{ opacity: 1, y: 0, scale: 1 }}
-                    exit={{ opacity: 0, y: -4, scale: 0.98 }}
-                    transition={{ duration: 0.15 }}
+                </div>
+              ) : (
+                <div className="prompt-context-row">
+                  <button
+                    type="button"
+                    className="prompt-context-pill"
+                    onClick={() => {
+                      if (tabs.length > 1) setShowContextPicker((prev) => !prev);
+                    }}
+                    title={`Active context: ${contextName}`}
+                    style={tabs.length <= 1 ? { cursor: 'default' } : undefined}
                   >
-                    <div className="prompt-dropdown-header">Context Sources</div>
-                    <button
-                      type="button"
-                      className={`prompt-dropdown-item ${contextName === 'Competitor Analysis' ? 'is-active' : ''}`}
-                      onClick={() => {
-                        setContextName('Competitor Analysis');
-                        setIsCustomContext(true);
-                        setShowContextPicker(false);
-                      }}
-                    >
-                      <Table2 size={13} className="text-[var(--text-2)] shrink-0" />
-                      <span>Competitor Analysis (Page Elements)</span>
-                    </button>
-                    <button
-                      type="button"
-                      className={`prompt-dropdown-item ${contextName === (activeTab?.title || 'Active Tab') ? 'is-active' : ''}`}
-                      onClick={() => {
-                        setContextName(activeTab?.title || 'Active Tab');
-                        setIsCustomContext(true);
-                        setShowContextPicker(false);
-                      }}
-                    >
-                      <Globe size={13} className="text-[var(--text)] shrink-0" />
-                      <span>Active Tab: {activeTab?.title || 'New Tab'}</span>
-                    </button>
-                    {tabs
-                      .filter((t) => t.id !== activeTabId)
-                      .map((tab) => (
-                        <button
-                          key={tab.id}
-                          type="button"
-                          className={`prompt-dropdown-item ${contextName === (tab.title || tab.url) ? 'is-active' : ''}`}
-                          onClick={() => {
-                            setContextName(tab.title || tab.url || 'Tab');
-                            setIsCustomContext(true);
-                            setShowContextPicker(false);
-                          }}
-                        >
-                          {tab.favicon ? (
-                            <img src={tab.favicon} alt="" className="w-3.5 h-3.5 rounded-sm shrink-0" />
-                          ) : (
-                            <Globe size={13} className="text-[var(--text-2)] shrink-0" />
-                          )}
-                          <span>{tab.title || tab.url || 'Tab'}</span>
-                        </button>
-                      ))}
-                  </motion.div>
-                )}
-              </AnimatePresence>
+                    <Globe size={12} className="text-[var(--text-2)] shrink-0" strokeWidth={1.8} />
+                    <span className="prompt-context-pill-text">{contextName}</span>
+                  </button>
+                </div>
+              )
+            }
+            bodyContent={
+              agentStatus !== 'idle' ? (
+                <div className="prompt-running-display">
+                  <span className="prompt-running-cursor" aria-hidden="true" />
+                  <span className="prompt-running-text">
+                    {renderHighlightedPrompt(activeRunningPrompt || input)}
+                  </span>
+                </div>
+              ) : undefined
+            }
+            leftTools={
+              <>
+                <button
+                  type="button"
+                  className="prompt-tool-pill-btn"
+                  onClick={() => fileInputRef.current?.click()}
+                  title="Attach documents"
+                  aria-label="Attach documents"
+                >
+                  <Paperclip size={12.5} strokeWidth={1.9} />
+                  <span>Attach</span>
+                </button>
 
-              {/* Target Scope Picker ([Edit] Grounding Mode) */}
-              {isSelectingElement && (
-                <TargetScopePicker
-                  activeUrl={activeTab?.url || ''}
-                  activeTitle={activeTab?.title || contextName}
-                  currentTarget={selectedElementTarget}
-                  onSelectTarget={(target) => {
-                    setSelectedElementTarget(target);
-                    textareaRef.current?.focus();
-                  }}
-                  onClose={() => setIsSelectingElement(false)}
+                <ModelSelector
+                  variant="radix"
+                  value={selectedModel}
+                  onChange={setSelectedModel}
+                  ariaLabel="Select Intelligence Model"
                 />
-              )}
-
-              {/* Attached Files & Target Scope Chips */}
-              {(attachedFiles.length > 0 || selectedElementTarget) && (
-                <div className="prompt-attached-chips-row">
-                  {selectedElementTarget && (
-                    <span className="prompt-target-chip">
-                      <Crosshair size={11} className="shrink-0" />
-                      <span className="prompt-file-chip-name">{selectedElementTarget.label}</span>
-                      <code>{selectedElementTarget.mmid}</code>
-                      <button
-                        type="button"
-                        className="prompt-file-chip-remove"
-                        onClick={() => setSelectedElementTarget(null)}
-                        aria-label="Remove target scope"
-                      >
-                        <X size={10} />
-                      </button>
-                    </span>
-                  )}
-                  {attachedFiles.map((fname, fidx) => (
-                    <span key={fidx} className="prompt-file-chip">
-                      <FileText size={11} className="text-[var(--text-2)] shrink-0" />
-                      <span className="prompt-file-chip-name">{fname}</span>
-                      <button
-                        type="button"
-                        className="prompt-file-chip-remove"
-                        onClick={() => setAttachedFiles((prev) => prev.filter((_, idx) => idx !== fidx))}
-                      >
-                        <X size={10} />
-                      </button>
-                    </span>
-                  ))}
-                </div>
-              )}
-
-              {/* Prompt Text Input Area (Auto-expanding multi-line) */}
-              <div className="prompt-textarea-row">
-                {agentStatus !== 'idle' ? (
-                  <div className="prompt-running-display">
-                    <span className="prompt-running-cursor" aria-hidden="true" />
-                    <span className="prompt-running-text">
-                      {renderHighlightedPrompt(activeRunningPrompt || input)}
-                    </span>
-                  </div>
-                ) : (
-                  <textarea
-                    ref={textareaRef}
-                    rows={2}
-                    className="prompt-textarea"
-                    placeholder={
-                      isSelectingElement
-                        ? 'Describe what to edit, transform, or extract from this page...'
-                        : 'Ask anything, investigate, or automate with AI...'
-                    }
-                    value={input}
-                    onChange={handleInputChange}
-                    onKeyDown={handleKeyDown}
-                  />
-                )}
-              </div>
-
-              {/* Hidden File Input for Attach */}
-              <input
-                ref={fileInputRef}
-                type="file"
-                multiple
-                className="hidden"
-                style={{ display: 'none' }}
-                onChange={handleFileSelect}
-              />
-
-              {/* Bottom Toolbar: Attach + Edit + Premium Model Select Dropdown + Voice + Send/Stop */}
-              <div className="prompt-bottom-toolbar">
-                <div className="prompt-tools-left">
-                  {/* Attach Button */}
-                  <button
-                    type="button"
-                    className="prompt-tool-pill-btn"
-                    onClick={() => fileInputRef.current?.click()}
-                    title="Attach documents"
-                    aria-label="Attach documents"
-                  >
-                    <Paperclip size={12.5} strokeWidth={1.9} />
-                    <span>Attach</span>
-                  </button>
-
-                  {/* Select element for contextual edit Button */}
-                  <button
-                    type="button"
-                    className={`prompt-tool-pill-btn ${isSelectingElement ? 'is-active-tool' : ''}`}
-                    aria-pressed={isSelectingElement}
-                    onClick={() => {
-                      setIsSelectingElement((prev) => !prev);
-                      textareaRef.current?.focus();
-                    }}
-                    title="Toggle contextual page edit mode"
-                    aria-label="Toggle contextual page edit mode"
-                  >
-                    <Crosshair size={12.5} strokeWidth={1.9} />
-                    <span>Edit</span>
-                  </button>
-
-                  {/* Shared Model Selector with Radix Detail Menu */}
-                  <ModelSelector
-                    variant="radix"
-                    value={selectedModel}
-                    onChange={setSelectedModel}
-                    ariaLabel="Select Intelligence Model"
-                  />
-                </div>
-
-                <div className="prompt-tools-right">
-                  {/* Voice Input */}
-                  <button
-                    type="button"
-                    className={`saas-ghost-icon-btn ${isListening ? 'is-listening' : ''}`}
-                    onClick={toggleVoiceInput}
-                    title={isListening ? 'Listening... click to stop' : 'Voice input'}
-                    aria-label="Voice input"
-                  >
-                    <Mic size={14} strokeWidth={1.8} />
-                  </button>
-
-                  {/* Shared 2.5D Send / Stop Orb Button */}
-                  <OrbActionButton
-                    mode={agentStatus !== 'idle' ? 'stop' : 'send'}
-                    size="sm"
-                    type="button"
-                    onClick={() => {
-                      if (agentStatus !== 'idle') {
-                        handleStop();
-                      } else if (input.trim()) {
-                        handleSend();
-                      }
-                    }}
-                    title={agentStatus !== 'idle' ? 'Stop execution' : 'Send prompt'}
-                    ariaLabel={agentStatus !== 'idle' ? 'Stop execution' : 'Send prompt'}
-                    disabled={agentStatus === 'idle' && !input.trim()}
-                  />
-                </div>
-              </div>
-            </div>
-          </div>
+              </>
+            }
+            rightTools={
+              <button
+                type="button"
+                className={`saas-ghost-icon-btn ${isListening ? 'is-listening' : ''}`}
+                onClick={toggleVoiceInput}
+                title={isListening ? 'Listening... click to stop' : 'Voice input'}
+                aria-label="Voice input"
+              >
+                <Mic size={14} strokeWidth={1.8} />
+              </button>
+            }
+          />
         </div>
       </motion.div>
     </motion.aside>

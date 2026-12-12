@@ -87,9 +87,9 @@
 }
 
 .browser-tab-item.is-active {
-  background: var(--saas-surface-card-bg);
-  border-color: var(--chrome-border);
-  box-shadow: var(--saas-surface-card-shadow);
+  background: var(--saas-card-bg);
+  border-color: var(--saas-card-border);
+  box-shadow: var(--saas-card-shadow);
   color: var(--text);
 }
 

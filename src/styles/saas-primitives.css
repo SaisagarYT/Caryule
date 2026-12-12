@@ -26,26 +26,26 @@
 }
 
 :root[data-theme="light"] {
-  --saas-bezel-bg: #f4f5f6;
-  --saas-bezel-border: rgba(0, 0, 0, 0.065);
-  --saas-bezel-shadow: 0 2px 8px -2px rgba(0, 0, 0, 0.05);
+  --saas-bezel-bg: #e5e8ee;
+  --saas-bezel-border: rgba(15, 23, 42, 0.13);
+  --saas-bezel-shadow: 0 3px 10px -3px rgba(15, 23, 42, 0.09);
 
   --saas-card-bg: #ffffff;
-  --saas-card-border: rgba(0, 0, 0, 0.065);
-  --saas-card-border-focus: rgba(0, 0, 0, 0.18);
-  --saas-card-shadow: 0 1px 2px rgba(0, 0, 0, 0.03);
-  --saas-card-shadow-focus: 0 1px 3px rgba(0, 0, 0, 0.04), 0 0 0 2px rgba(20, 20, 22, 0.06);
+  --saas-card-border: rgba(15, 23, 42, 0.13);
+  --saas-card-border-focus: rgba(15, 23, 42, 0.30);
+  --saas-card-shadow: 0 1px 3px rgba(15, 23, 42, 0.07);
+  --saas-card-shadow-focus: 0 2px 6px rgba(15, 23, 42, 0.08), 0 0 0 2px rgba(15, 23, 42, 0.08);
 
   --saas-surface-card-bg: #ffffff;
-  --saas-surface-card-shadow: 0 1px 2px rgba(0, 0, 0, 0.03);
+  --saas-surface-card-shadow: 0 1px 3px rgba(15, 23, 42, 0.07);
 
-  --saas-tray-bg: #f4f5f6;
-  --saas-tray-border: rgba(0, 0, 0, 0.055);
+  --saas-tray-bg: #e6e9ee;
+  --saas-tray-border: rgba(15, 23, 42, 0.11);
 
   --saas-orb-bg: #141416;
   --saas-orb-fg: #ffffff;
-  --saas-orb-shadow: 0 1px 3px rgba(0, 0, 0, 0.14);
-  --saas-orb-shadow-hover: 0 2px 6px rgba(0, 0, 0, 0.2);
+  --saas-orb-shadow: 0 1px 3px rgba(0, 0, 0, 0.16);
+  --saas-orb-shadow-hover: 0 2px 6px rgba(0, 0, 0, 0.24);
 }
 
 /* Reusable Two-Zone Tray Pattern (Soft Recessed Tray + Crisp Elevated Inner Card) */

@@ -6,8 +6,6 @@ import {
   Play,
   Square,
   ExternalLink,
-  Copy,
-  Check,
   Download,
   Columns2,
   Globe,
@@ -79,79 +77,26 @@ export const ConcurrentRunView: React.FC<ConcurrentRunViewProps> = ({
     () => run.status === 'running' || run.status === 'waiting_hitl' || run.status === 'paused'
   );
   const [expandedStepsId, setExpandedStepsId] = useState<string | null>(null);
-  const [copiedMarkdown, setCopiedMarkdown] = useState(false);
 
   const isMultiTask = run.intent === 'multi_task_web' || run.subTasks.length > 1;
   const completedCount = run.subTasks.filter((s) => s.phase === 'completed').length;
   const agg = run.aggregatedResult;
 
-  const handleCopyMarkdown = () => {
-    const content =
-      agg?.markdown ||
-      `## ${run.goal}\n\n${run.subTasks
-        .map((s) => `- **${s.targetApp} (${s.contextId})**: ${s.extractedSummary || s.currentAction}`)
-        .join('\n')}`;
-    navigator.clipboard?.writeText(content);
-    setCopiedMarkdown(true);
-    setTimeout(() => setCopiedMarkdown(false), 1800);
-  };
-
   // Keep fast_qa and direct navigation ultra-clean without multi-agent chrome
   if (!isMultiTask) {
     const primarySub = run.subTasks[0];
+    const isCasualGreeting = /^(hi|hello|hey|yo|sup|good\s*(morning|afternoon|evening)|thanks?|thank\s*you)[!.\s]*$/i.test(
+      run.goal.trim()
+    );
+    const cleanText = isCasualGreeting
+      ? 'Hi! How can I help you with this page or across your tabs?'
+      : agg?.summary?.startsWith('Executed 1 isolated browser contexts')
+      ? primarySub?.extractedSummary || 'Ready — let me know what you would like me to check or summarize.'
+      : agg?.summary || primarySub?.extractedSummary || primarySub?.currentAction || 'Thinking...';
+
     return (
       <div className="crv-minimal-wrap">
-        <div className="crv-route-meta-row">
-          <span className="crv-intent-pill">{INTENT_LABELS[run.intent]}</span>
-          {run.metrics && (
-            <span className="crv-duration-pill">
-              {(run.metrics.concurrentDurationMs / 1000).toFixed(1)}s
-            </span>
-          )}
-        </div>
-
-        <p className="clean-assistant-intro">
-          {agg?.summary || primarySub?.extractedSummary || primarySub?.currentAction || 'Processing...'}
-        </p>
-
-        {agg && agg.bullets.length > 0 && (
-          <ul className="clean-section-bullets">
-            {agg.bullets.map((bullet, idx) => (
-              <li key={idx} className="clean-bullet-item">
-                <span className="clean-bullet-dot">•</span>
-                <span className="clean-bullet-content">{bullet}</span>
-              </li>
-            ))}
-          </ul>
-        )}
-
-        <div className="crv-minimal-actions">
-          {agg?.citations.map((cit, idx) => (
-            <button
-              key={idx}
-              type="button"
-              className="crv-chip-link-btn"
-              onClick={() => onOpenUrl(cit.url, cit.label)}
-              title={`Open ${cit.url}`}
-            >
-              <Globe size={11} />
-              <span>{cit.label}</span>
-              <ExternalLink size={10} />
-            </button>
-          ))}
-
-          {run.intent === 'fast_qa' && run.status === 'completed' && onVerifyLive && (
-            <button
-              type="button"
-              className="crv-verify-live-btn"
-              onClick={() => onVerifyLive(run.goal)}
-              title="Launch isolated BrowserContexts to verify live DOM state"
-            >
-              <Sparkles size={11} />
-              <span>Verify Live in Browser</span>
-            </button>
-          )}
-        </div>
+        <p className="clean-assistant-intro">{cleanText}</p>
       </div>
     );
   }
@@ -320,7 +265,7 @@ export const ConcurrentRunView: React.FC<ConcurrentRunViewProps> = ({
         <div className="crv-agg-card">
           <p className="clean-assistant-intro">{agg.summary}</p>
 
-          {agg.bullets.length > 0 && (
+          {agg.bullets.length > 0 && (!agg.table || agg.table.rows.length === 0) && (
             <ul className="clean-section-bullets">
               {agg.bullets.map((b, idx) => (
                 <li key={idx} className="clean-bullet-item">
@@ -343,33 +288,36 @@ export const ConcurrentRunView: React.FC<ConcurrentRunViewProps> = ({
                       <span className="crv-kv-app">
                         <code>{ctxLabel}</code> · {appLabel}
                       </span>
-                      <span
-                        className={`crv-kv-status ${
-                          statusLabel === 'Verified' ? 'is-done' : 'is-muted'
-                        }`}
-                      >
-                        {statusLabel}
-                      </span>
+                      <div className="crv-kv-header-right">
+                        <span
+                          className={`crv-kv-status ${
+                            statusLabel === 'Verified' ? 'is-done' : 'is-muted'
+                          }`}
+                        >
+                          {statusLabel}
+                        </span>
+                        {matchedSub?.targetUrl && (
+                          <button
+                            type="button"
+                            className="crv-kv-open-link"
+                            onClick={() => onOpenUrl(matchedSub.targetUrl, matchedSub.targetApp)}
+                            title={`Open ${matchedSub.targetApp} in tab`}
+                            aria-label={`Open ${matchedSub.targetApp} in tab`}
+                          >
+                            <ExternalLink size={11} />
+                          </button>
+                        )}
+                      </div>
                     </div>
                     <p className="crv-kv-summary">{outputText}</p>
-                    {matchedSub?.targetUrl && (
-                      <button
-                        type="button"
-                        className="crv-kv-open-link"
-                        onClick={() => onOpenUrl(matchedSub.targetUrl, matchedSub.targetApp)}
-                      >
-                        <span>Inspect {matchedSub.targetApp}</span>
-                        <ExternalLink size={10} />
-                      </button>
-                    )}
                   </div>
                 );
               })}
             </div>
           )}
 
-          {/* Citations Row */}
-          {agg.citations.length > 0 && (
+          {/* Citations Row (only when no worker table cards already link them) */}
+          {agg.citations.length > 0 && (!agg.table || agg.table.rows.length === 0) && (
             <div className="crv-citations-row">
               {agg.citations.map((cit, cIdx) => (
                 <button
@@ -392,15 +340,6 @@ export const ConcurrentRunView: React.FC<ConcurrentRunViewProps> = ({
             <button
               type="button"
               className="crv-mini-btn"
-              onClick={handleCopyMarkdown}
-              title="Copy Markdown synthesis"
-            >
-              {copiedMarkdown ? <Check size={11} /> : <Copy size={11} />}
-              <span>{copiedMarkdown ? 'Copied' : 'Copy MD'}</span>
-            </button>
-            <button
-              type="button"
-              className="crv-mini-btn"
               onClick={() =>
                 triggerMarkdownDownload(
                   `carule-${run.id}.md`,
@@ -410,7 +349,7 @@ export const ConcurrentRunView: React.FC<ConcurrentRunViewProps> = ({
               title="Export synthesis as Markdown"
             >
               <Download size={11} />
-              <span>Export</span>
+              <span>Export .md</span>
             </button>
             <button
               type="button"
@@ -419,7 +358,7 @@ export const ConcurrentRunView: React.FC<ConcurrentRunViewProps> = ({
               title="Inspect contexts side-by-side in Split View"
             >
               <Columns2 size={11} />
-              <span>Split</span>
+              <span>Split View</span>
             </button>
           </div>
         </div>

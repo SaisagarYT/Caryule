@@ -101,6 +101,7 @@
   border-radius: 12px;
   border: 1px solid var(--chrome-border);
   background-color: var(--surface-2);
+  box-shadow: var(--saas-surface-card-shadow);
   overflow: hidden;
 }
 
@@ -151,9 +152,10 @@
   flex-direction: column;
   gap: 6px;
   padding: 9px 10px;
-  border-radius: 9px;
-  border: 1px solid var(--line);
+  border-radius: 10px;
+  border: 1px solid var(--chrome-border);
   background-color: var(--surface-2);
+  box-shadow: var(--saas-surface-card-shadow);
 }
 
 .crv-subtask-card.tone-warning {
@@ -415,23 +417,31 @@
   color: var(--text-2);
 }
 
-.crv-kv-open-link {
-  align-self: flex-start;
+.crv-kv-header-right {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
-  min-block-size: 24px;
-  padding: 2px 0;
-  border: none;
+  gap: 6px;
+}
+
+.crv-kv-open-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 6px;
   background: transparent;
-  color: var(--attention);
-  font-size: 0.6875rem;
-  font-weight: 500;
+  color: var(--text-3);
   cursor: pointer;
+  transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
 }
 
 .crv-kv-open-link:hover {
-  text-decoration: underline;
+  background-color: var(--control-hover);
+  border-color: var(--chrome-border);
+  color: var(--text);
 }
 
 @media (forced-colors: active) {

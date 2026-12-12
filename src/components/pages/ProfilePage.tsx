@@ -193,19 +193,26 @@ export const ProfilePage: React.FC = () => {
                 <h3 className="profile-card-title">Security &amp; Guardrails Policy</h3>
               </div>
 
-              <label className="profile-toggle-row">
+              <div className="profile-toggle-row">
                 <div>
-                  <span className="profile-field-label block">SSRF &amp; Private IP Guard</span>
+                  <span id="ssrf-guard-label" className="profile-field-label block">
+                    SSRF &amp; Private IP Guard
+                  </span>
                   <span className="profile-field-sub">
                     Block 127.0.0.1, 169.254.169.254, and RFC-1918 targets via url-policy.js
                   </span>
                 </div>
-                <input
-                  type="checkbox"
-                  checked={securityPolicy.ssrfGuard}
-                  onChange={(e) => updateSecurityPolicy({ ssrfGuard: e.target.checked })}
-                />
-              </label>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={securityPolicy.ssrfGuard}
+                  aria-labelledby="ssrf-guard-label"
+                  className={`profile-switch ${securityPolicy.ssrfGuard ? 'is-on' : ''}`}
+                  onClick={() => updateSecurityPolicy({ ssrfGuard: !securityPolicy.ssrfGuard })}
+                >
+                  <span className="profile-switch-thumb" />
+                </button>
+              </div>
 
               <div className="profile-field-group">
                 <label htmlFor="profile-hitl-mode" className="profile-field-label">
@@ -259,12 +266,12 @@ export const ProfilePage: React.FC = () => {
 
               <div className="profile-field-group">
                 <span className="profile-field-label">Execution Mode</span>
-                <div className="profile-model-selector-row" role="group" aria-label="Execution Mode">
+                <div className="saas-segmented" role="group" aria-label="Execution Mode">
                   {(['simulation', 'live'] as ExecutionMode[]).map((mode) => (
                     <button
                       key={mode}
                       type="button"
-                      className={`profile-model-btn ${executionMode === mode ? 'active' : ''}`}
+                      className={`saas-segmented-btn ${executionMode === mode ? 'is-active' : ''}`}
                       aria-pressed={executionMode === mode}
                       onClick={() => setExecutionMode(mode)}
                     >

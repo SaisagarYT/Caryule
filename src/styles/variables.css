@@ -93,32 +93,32 @@
   --island-shadow: 0 4px 12px rgba(0, 0, 0, 0.2);
 }
 
-/* Light Mode Overrides: Pure Alabaster Canvas & Neutral Stone Trays */
+/* Light Mode Overrides: Soft Neutral Stone Canvas & Crisp Elevated Cards */
 :root[data-theme="light"] {
   color-scheme: light;
-  --bg: #ffffff;
-  --bg-rail: #f5f5f6;
+  --bg: #eef0f3;
+  --bg-rail: #e4e7ec;
   --bg-prompt: #ffffff;
-  --bg-shelf: #fafafa;
-  --surface: #ffffff;
-  --surface-2: #f4f5f6;
-  --surface-3: #ebebee;
-  --control-hover: rgba(0, 0, 0, 0.045);
-  --menu-hover: rgba(0, 0, 0, 0.065);
+  --bg-shelf: #e7eaef;
+  --surface: #f8f9fa;
+  --surface-2: #eaedf1;
+  --surface-3: #dfe3e9;
+  --control-hover: rgba(15, 23, 42, 0.06);
+  --menu-hover: rgba(15, 23, 42, 0.09);
   --app-shell-bg: var(--bg-rail);
   --sidebar-bg: var(--bg-rail);
-  --canvas-bg: #ffffff;
+  --canvas-bg: #eef0f3;
   --logo-box: #141416;
-  --chrome-border: rgba(0, 0, 0, 0.075);
-  --line: rgba(0, 0, 0, 0.055);
-  --line-strong: rgba(0, 0, 0, 0.15);
+  --chrome-border: rgba(15, 23, 42, 0.13);
+  --line: rgba(15, 23, 42, 0.085);
+  --line-strong: rgba(15, 23, 42, 0.22);
   --canvas-border: 1px solid var(--chrome-border);
-  --text: #141416;
-  --text-2: #52525b;
-  --text-3: #8c8c96;
+  --text: #111318;
+  --text-2: #444954;
+  --text-3: #636a77;
   --attention: #18181b;
-  --attention-subtle: rgba(24, 24, 27, 0.06);
-  --attention-border: rgba(24, 24, 27, 0.16);
+  --attention-subtle: rgba(24, 24, 27, 0.08);
+  --attention-border: rgba(24, 24, 27, 0.2);
   --focus-ring: #27272a;
   --file-reference: #4a4a52;
   --effort: #27272a;
