@@ -160,7 +160,7 @@
       height: auto;
       background: transparent !important;
     }
-    hr { border: none; border-top: 1px solid #e5e7eb; margin: 20px 0; }
+    hr { display: none; }
     @media print {
       body { background: #ffffff; font-size: 10.5pt; }
       .toolbar { display: none !important; }
@@ -173,7 +173,20 @@
       }
       @page {
         size: A4;
-        margin: 20mm 18mm;
+        margin: 18mm 18mm 20mm 18mm;
+        @top-left { content: ""; }
+        @top-center { content: ""; }
+        @top-right { content: ""; }
+        @bottom-left { content: ""; }
+        @bottom-right { content: ""; }
+        @bottom-center {
+          content: counter(page);
+          font-family: "Georgia", "Times New Roman", serif;
+          font-size: 9.5pt;
+          color: #4b5563;
+          vertical-align: top;
+          padding-top: 4mm;
+        }
       }
     }
   </style>
