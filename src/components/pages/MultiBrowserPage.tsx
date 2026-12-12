@@ -1,5 +1,5 @@
-import React, { useMemo, useState } from 'react';
-import { ChevronRight, RotateCcw, X } from 'lucide-react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { ArrowLeft, Check, ChevronDown, ChevronRight, PanelRight, RotateCcw, X } from 'lucide-react';
 import { CaruleMark } from '../common/CaruleMark';
 import { useBrowserStore } from '../../store/useBrowserStore';
 import { useAgentStore } from '../../store/useAgentStore';
@@ -14,13 +14,25 @@ import { AgentCard, type NodeMenuSection } from '../canvas/AgentCard';
 import { BrowserWatchPanel } from '../canvas/BrowserWatchPanel';
 import { EndSummaryCard } from '../canvas/EndSummaryCard';
 import { AntigravityPromptBar } from '../canvas/AntigravityPromptBar';
-import { WatchChatPane } from '../canvas/WatchChatPane';
-import type { SubTask } from '../../types/agent';
+import { OrchestrationFlowLines } from '../canvas/OrchestrationFlowLines';
+import { RunsDrawer } from '../canvas/RunsDrawer';
+import type { SubTask, TaskRun } from '../../types/agent';
 import '../canvas/OrchestrationCanvas.css';
 
 export const MultiBrowserPage: React.FC = () => {
   const { openTab, setActivePage, selectedModel } = useBrowserStore();
-  const { runs, activeRunId, setActiveRunId, spaces, activeSpaceId } = useAgentStore();
+  const {
+    runs,
+    activeRunId,
+    setActiveRunId,
+    removeRun,
+    restoreRuns,
+    togglePinRun,
+    renameRun,
+    clearCompletedRuns,
+    spaces,
+    activeSpaceId,
+  } = useAgentStore();
 
   const activeRun = useMemo(
     () => (activeRunId ? runs.find((r) => r.id === activeRunId) || null : null),
@@ -29,10 +41,42 @@ export const MultiBrowserPage: React.FC = () => {
   const activeSpace = spaces.find((s) => s.id === activeSpaceId) || spaces[0];
 
   const [watchingSubTaskId, setWatchingSubTaskId] = useState<string | null>(null);
+  const [workerMenuOpen, setWorkerMenuOpen] = useState(false);
+  const [runsDrawerOpen, setRunsDrawerOpen] = useState(false);
   const [inspectTarget, setInspectTarget] = useState<{
     subTaskId: string;
     section: NodeMenuSection;
   } | null>(null);
+
+  const stageRef = useRef<HTMLDivElement | null>(null);
+  const orchestratorRef = useRef<HTMLDivElement | null>(null);
+  const summaryRef = useRef<HTMLDivElement | null>(null);
+  const workerMenuRef = useRef<HTMLDivElement | null>(null);
+
+  const isElectron = typeof window !== 'undefined' && Boolean(window.electronAPI);
+
+  useEffect(() => {
+    if (!isElectron || watchingSubTaskId) return;
+    window.electronAPI?.hideWebview();
+  }, [isElectron, watchingSubTaskId]);
+
+  useEffect(() => {
+    if (!workerMenuOpen) return;
+    const onOutside = (e: MouseEvent) => {
+      if (workerMenuRef.current && !workerMenuRef.current.contains(e.target as Node)) {
+        setWorkerMenuOpen(false);
+      }
+    };
+    const onEsc = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setWorkerMenuOpen(false);
+    };
+    document.addEventListener('mousedown', onOutside);
+    document.addEventListener('keydown', onEsc);
+    return () => {
+      document.removeEventListener('mousedown', onOutside);
+      document.removeEventListener('keydown', onEsc);
+    };
+  }, [workerMenuOpen]);
 
   const watchingSubTask = useMemo(
     () => activeRun?.subTasks.find((s) => s.id === watchingSubTaskId) || null,
@@ -47,9 +91,11 @@ export const MultiBrowserPage: React.FC = () => {
   const handleDispatchGoal = async (goalText: string) => {
     setWatchingSubTaskId(null);
     setInspectTarget(null);
+    const shouldAppendToActive = Boolean(activeRun && activeRun.status === 'running');
     await executeGoal(goalText, {
       model: selectedModel,
       forceBrowserExecution: true,
+      appendToRunId: shouldAppendToActive ? activeRun!.id : undefined,
       onRunStarted: (run) => {
         setActiveRunId(run.id);
       },
@@ -92,40 +138,155 @@ export const MultiBrowserPage: React.FC = () => {
       : 'Single'
     : 'Standby';
 
+  const watchStatus = watchingSubTask
+    ? watchingSubTask.phase === 'completed'
+      ? { label: 'Done', tone: 'done' }
+      : watchingSubTask.phase === 'paused'
+      ? { label: 'Paused', tone: 'paused' }
+      : watchingSubTask.phase === 'waiting_hitl'
+      ? { label: 'Needs approval', tone: 'waiting' }
+      : watchingSubTask.phase === 'failed' || watchingSubTask.phase === 'cancelled'
+      ? { label: 'Stopped', tone: 'failed' }
+      : { label: 'Running', tone: 'processing' }
+    : null;
+
   return (
     <div className="ex-screen-shell">
-      {/* Minimal Breadcrumb Header Chrome */}
+      {/* Minimal Unified Breadcrumb Header Chrome */}
       <header className="ex-topbar">
         <nav className="ex-topbar-left" aria-label="Breadcrumb">
-          <span className="ex-topbar-crumb">Orchestrator</span>
+          {watchingSubTask && activeRun && (
+            <>
+              <button
+                type="button"
+                className="ex-watch-back-crumb"
+                onClick={() => setWatchingSubTaskId(null)}
+                aria-label="Back to orchestrator canvas"
+              >
+                <ArrowLeft size={13} />
+                <span>Back</span>
+              </button>
+              <span className="ex-topbar-divider" aria-hidden="true" />
+            </>
+          )}
+          <button
+            type="button"
+            className={watchingSubTask ? 'ex-topbar-crumb is-link' : 'ex-topbar-crumb'}
+            disabled={!watchingSubTask}
+            onClick={() => {
+              setWatchingSubTaskId(null);
+              setWorkerMenuOpen(false);
+            }}
+          >
+            Orchestrator
+          </button>
           <ChevronRight size={13} className="text-[var(--text-3)]" aria-hidden="true" />
-          <span className="ex-topbar-title">{topologyLabel}</span>
+          <button
+            type="button"
+            className={watchingSubTask ? 'ex-topbar-crumb is-link' : 'ex-topbar-title is-static'}
+            disabled={!watchingSubTask}
+            onClick={() => {
+              setWatchingSubTaskId(null);
+              setWorkerMenuOpen(false);
+            }}
+          >
+            {topologyLabel}
+          </button>
+          {watchingSubTask && activeRun && (
+            <>
+              <ChevronRight size={13} className="text-[var(--text-3)]" aria-hidden="true" />
+              <div className="ex-worker-switcher" ref={workerMenuRef}>
+                <button
+                  type="button"
+                  className={`ex-topbar-title is-switcher ${
+                    activeRun.subTasks.length > 1 ? 'has-menu' : ''
+                  }`}
+                  disabled={activeRun.subTasks.length <= 1}
+                  aria-haspopup={activeRun.subTasks.length > 1 ? 'menu' : undefined}
+                  aria-expanded={activeRun.subTasks.length > 1 ? workerMenuOpen : undefined}
+                  onClick={() => setWorkerMenuOpen((v) => !v)}
+                >
+                  <span>
+                    {watchingSubTask.contextId} · {watchingSubTask.targetApp}
+                  </span>
+                  {activeRun.subTasks.length > 1 && <ChevronDown size={12} aria-hidden="true" />}
+                </button>
+
+                {workerMenuOpen && activeRun.subTasks.length > 1 && (
+                  <div className="ex-worker-switcher-menu" role="menu" aria-label="Switch worker browser">
+                    {activeRun.subTasks.map((sub) => {
+                      const active = sub.id === watchingSubTask.id;
+                      return (
+                        <button
+                          key={sub.id}
+                          type="button"
+                          role="menuitemradio"
+                          aria-checked={active}
+                          className={`ex-worker-switcher-item ${active ? 'is-active' : ''}`}
+                          onClick={() => {
+                            setWatchingSubTaskId(sub.id);
+                            setWorkerMenuOpen(false);
+                          }}
+                        >
+                          <span className="ex-ctx-tag">{sub.contextId}</span>
+                          <span className="ex-worker-switcher-app">{sub.targetApp}</span>
+                          {active && <Check size={12} className="shrink-0" aria-hidden="true" />}
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            </>
+          )}
         </nav>
 
         <div className="ex-topbar-right">
-          {!activeRun && runs.length > 0 && (
-            <button
-              type="button"
-              className="ex-ghost-btn"
-              onClick={() => setActiveRunId(runs[0].id)}
-            >
-              <RotateCcw size={12} />
-              <span>Last Run</span>
-            </button>
-          )}
-          {activeRun && (
-            <button
-              type="button"
-              className="ex-ghost-btn"
-              onClick={() => {
-                setActiveRunId(null);
-                setWatchingSubTaskId(null);
-                setInspectTarget(null);
-              }}
-            >
-              <RotateCcw size={12} />
-              <span>Clear</span>
-            </button>
+          {watchingSubTask && watchStatus ? (
+            <span className={`ex-worker-status tone-${watchStatus.tone}`}>
+              <span className="ex-worker-status-dot" aria-hidden="true" />
+              <span>{watchStatus.label}</span>
+            </span>
+          ) : (
+            <>
+              {!activeRun && runs.length > 0 && !runsDrawerOpen && (
+                <button
+                  type="button"
+                  className="ex-ghost-btn"
+                  onClick={() => setActiveRunId(runs[0].id)}
+                >
+                  <RotateCcw size={12} />
+                  <span>Last Run</span>
+                </button>
+              )}
+              {activeRun && !runsDrawerOpen && (
+                <button
+                  type="button"
+                  className="ex-ghost-btn"
+                  onClick={() => {
+                    setActiveRunId(null);
+                    setWatchingSubTaskId(null);
+                    setInspectTarget(null);
+                  }}
+                >
+                  <RotateCcw size={12} />
+                  <span>Clear</span>
+                </button>
+              )}
+              <button
+                type="button"
+                className={`ex-icon-btn ex-runs-toggle-btn ${runsDrawerOpen ? 'is-open' : ''}`}
+                aria-label="Toggle runs drawer"
+                aria-expanded={runsDrawerOpen}
+                title="Orchestration runs"
+                onClick={() => setRunsDrawerOpen((v) => !v)}
+              >
+                <PanelRight size={14} />
+                {runs.some((r) => r.status === 'running') && !runsDrawerOpen && (
+                  <span className="ex-runs-toggle-dot" aria-hidden="true" />
+                )}
+              </button>
+            </>
           )}
         </div>
       </header>
@@ -133,19 +294,10 @@ export const MultiBrowserPage: React.FC = () => {
       {/* Main Workspace */}
       <div className={`ex-workspace-body ${watchingSubTask ? 'has-watch' : ''}`}>
         {watchingSubTask && activeRun ? (
-          <>
-            <WatchChatPane
-              run={activeRun}
-              subTask={watchingSubTask}
-              onBackToCanvas={() => setWatchingSubTaskId(null)}
-              onOpenInMainTab={handleOpenInMainTab}
-            />
-            <BrowserWatchPanel
-              subTask={watchingSubTask}
-              onClose={() => setWatchingSubTaskId(null)}
-              onOpenInMainTab={handleOpenInMainTab}
-            />
-          </>
+          <BrowserWatchPanel
+            subTask={watchingSubTask}
+            onOpenInMainTab={handleOpenInMainTab}
+          />
         ) : (
           <div className="ex-left-column">
             <div className={`ex-flow-scroll ${!activeRun ? 'is-standby' : ''}`}>
@@ -164,38 +316,20 @@ export const MultiBrowserPage: React.FC = () => {
                   </div>
                 </div>
               ) : (
-                <>
+                <div className="ex-flow-stage" ref={stageRef}>
                   {activeRun.subTasks.length > 1 && (
-                    <>
-                      <div className="saas-tray ex-orchestrator-tray">
-                        <div className="saas-tray-header">
-                          <span className="saas-kicker saas-metric-num">
-                            Orchestrator Agent · {activeSpace.name} · {activeRun.subTasks.length} workers
-                          </span>
-                        </div>
-                        <div className="saas-tray-card ex-orchestrator-goal-card">
-                          <div className="ex-orchestrator-goal" title={activeRun.goal}>
-                            {activeRun.goal}
-                          </div>
+                    <div className="saas-tray ex-orchestrator-tray" ref={orchestratorRef}>
+                      <div className="saas-tray-header">
+                        <span className="saas-kicker saas-metric-num">
+                          Orchestrator Agent · {activeSpace.name} · {activeRun.subTasks.length} workers
+                        </span>
+                      </div>
+                      <div className="saas-tray-card ex-orchestrator-goal-card">
+                        <div className="ex-orchestrator-goal" title={activeRun.goal}>
+                          {activeRun.goal}
                         </div>
                       </div>
-
-                      <div
-                        className={`ex-flow-connector is-fanout ${
-                          activeRun.subTasks.length === 2
-                            ? 'cols-2'
-                            : activeRun.subTasks.length === 3
-                            ? 'cols-3'
-                            : 'cols-4'
-                        }`}
-                        aria-hidden="true"
-                      >
-                        <span className="ex-flow-stem" />
-                        <div className="ex-flow-arms">
-                          {activeRun.subTasks.length % 2 === 1 && <span className="ex-flow-center-arm" />}
-                        </div>
-                      </div>
-                    </>
+                    </div>
                   )}
 
                   <div className="ex-cards-grid">
@@ -217,28 +351,18 @@ export const MultiBrowserPage: React.FC = () => {
                     ))}
                   </div>
 
-                  <div
-                    className={`ex-flow-connector is-merge ${
-                      activeRun.subTasks.length <= 1
-                        ? 'cols-1'
-                        : activeRun.subTasks.length === 2
-                        ? 'cols-2'
-                        : activeRun.subTasks.length === 3
-                        ? 'cols-3'
-                        : 'cols-4'
-                    }`}
-                    aria-hidden="true"
-                  >
-                    {activeRun.subTasks.length > 1 && (
-                      <div className="ex-flow-arms">
-                        {activeRun.subTasks.length % 2 === 1 && <span className="ex-flow-center-arm" />}
-                      </div>
-                    )}
-                    <span className="ex-flow-stem" />
+                  <div className="ex-summary-slot" ref={summaryRef}>
+                    <EndSummaryCard run={activeRun} />
                   </div>
 
-                  <EndSummaryCard run={activeRun} />
-                </>
+                  <OrchestrationFlowLines
+                    stageRef={stageRef}
+                    orchestratorRef={orchestratorRef}
+                    summaryRef={summaryRef}
+                    subTasks={activeRun.subTasks}
+                    isRunCompleted={Boolean(activeRun.aggregatedResult)}
+                  />
+                </div>
               )}
             </div>
 
@@ -251,6 +375,44 @@ export const MultiBrowserPage: React.FC = () => {
               </div>
             )}
           </div>
+        )}
+
+        {!watchingSubTask && runsDrawerOpen && (
+          <RunsDrawer
+            runs={runs}
+            activeRunId={activeRunId}
+            onSelectRun={(runId) => {
+              setActiveRunId(runId);
+              setWatchingSubTaskId(null);
+              setInspectTarget(null);
+            }}
+            onNewRun={() => {
+              setActiveRunId(null);
+              setWatchingSubTaskId(null);
+              setInspectTarget(null);
+            }}
+            onRerunGoal={(goal) => {
+              setWatchingSubTaskId(null);
+              setInspectTarget(null);
+              void executeGoal(goal, {
+                model: selectedModel,
+                forceBrowserExecution: true,
+                onRunStarted: (run) => setActiveRunId(run.id),
+              });
+            }}
+            onDeleteRun={(run: TaskRun) => {
+              run.subTasks.forEach((s) => cancelSubTask(run.id, s.id));
+              if (watchingSubTaskId && run.subTasks.some((s) => s.id === watchingSubTaskId)) {
+                setWatchingSubTaskId(null);
+              }
+              removeRun(run.id);
+            }}
+            onClearFinished={clearCompletedRuns}
+            onTogglePin={togglePinRun}
+            onRenameRun={renameRun}
+            onUndoRestore={restoreRuns}
+            onCloseDrawer={() => setRunsDrawerOpen(false)}
+          />
         )}
       </div>
 

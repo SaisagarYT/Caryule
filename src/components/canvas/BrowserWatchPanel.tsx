@@ -1,6 +1,15 @@
-import React, { Suspense, lazy, useState } from 'react';
-import { ExternalLink, Globe, RotateCw, X } from 'lucide-react';
+import React, { Suspense, lazy, useEffect, useRef, useState } from 'react';
+import {
+  ArrowLeft,
+  ArrowRight,
+  ExternalLink,
+  Globe,
+  Lock,
+  RotateCw,
+} from 'lucide-react';
 import { isSearchQueryUrl } from '../../services/searchEngine';
+import { useAgentStore } from '../../store/useAgentStore';
+import { PixelMatrix } from '../common/PixelMatrix';
 import type { SubTask } from '../../types/agent';
 
 const SearchResultsView = lazy(() => import('../browser/SearchResultsView'));
@@ -32,109 +41,298 @@ const isLikelyEmbedBlocked = (url: string): boolean => {
 
 interface BrowserWatchPanelProps {
   subTask: SubTask;
-  onClose: () => void;
   onOpenInMainTab: (url: string, title: string) => void;
 }
 
 export const BrowserWatchPanel: React.FC<BrowserWatchPanelProps> = ({
   subTask,
-  onClose,
   onOpenInMainTab,
 }) => {
+  const viewportRef = useRef<HTMLDivElement>(null);
+  const lastNavigatedRef = useRef<string>('');
+  const pendingHitlCount = useAgentStore((s) => s.pendingHitl.length);
+
   const [refreshTick, setRefreshTick] = useState(0);
+  const [navState, setNavState] = useState<{
+    url: string;
+    canGoBack: boolean;
+    canGoForward: boolean;
+    isLoading: boolean;
+    favicon?: string;
+  }>({
+    url: subTask.targetUrl,
+    canGoBack: false,
+    canGoForward: false,
+    isLoading: false,
+  });
+
+  const isElectron = typeof window !== 'undefined' && Boolean(window.electronAPI);
   const isSearch = isSearchQueryUrl(subTask.targetUrl);
-  const blocked = isLikelyEmbedBlocked(subTask.targetUrl);
+  const useNativeBrowser = isElectron && !isSearch;
+  const blocked = !useNativeBrowser && isLikelyEmbedBlocked(subTask.targetUrl);
+  const watchTabId = `watch-${subTask.id}`;
+
+  const isRunning =
+    subTask.phase === 'planner' ||
+    subTask.phase === 'browser' ||
+    subTask.phase === 'critique' ||
+    subTask.phase === 'recovery';
+
+  // Reset live nav state when switching workers
+  useEffect(() => {
+    setNavState({
+      url: subTask.targetUrl,
+      canGoBack: false,
+      canGoForward: false,
+      isLoading: false,
+    });
+  }, [subTask.id, subTask.targetUrl]);
+
+  // Wire Electron native Chromium BrowserView directly into viewportRef
+  useEffect(() => {
+    const api = window.electronAPI;
+    if (!useNativeBrowser || !api) return;
+
+    const syncBounds = () => {
+      if (!viewportRef.current) return;
+      const rect = viewportRef.current.getBoundingClientRect();
+      if (rect.width < 10 || rect.height < 10) return;
+      api.updateBounds({
+        x: Math.round(rect.x),
+        y: Math.round(rect.y),
+        width: Math.round(rect.width),
+        height: Math.round(rect.height),
+      });
+    };
+
+    const unsubscribe = api.onNavigationState((state) => {
+      if (state.tabId !== watchTabId) return;
+      setNavState({
+        url: state.url || subTask.targetUrl,
+        canGoBack: state.canGoBack,
+        canGoForward: state.canGoForward,
+        isLoading: state.isLoading,
+        favicon: state.favicon,
+      });
+    });
+
+    const targetKey = `${watchTabId}::${subTask.targetUrl}`;
+    if (lastNavigatedRef.current !== targetKey) {
+      lastNavigatedRef.current = targetKey;
+      api.navigate(watchTabId, subTask.targetUrl);
+    }
+
+    if (pendingHitlCount === 0) {
+      syncBounds();
+      api.showWebview(watchTabId);
+    } else {
+      api.hideWebview();
+    }
+
+    let observer: ResizeObserver | null = null;
+    if (typeof ResizeObserver !== 'undefined' && viewportRef.current) {
+      observer = new ResizeObserver(syncBounds);
+      observer.observe(viewportRef.current);
+    }
+    window.addEventListener('resize', syncBounds);
+
+    return () => {
+      window.removeEventListener('resize', syncBounds);
+      observer?.disconnect();
+      unsubscribe();
+      api.hideWebview();
+    };
+  }, [useNativeBrowser, watchTabId, subTask.targetUrl, pendingHitlCount]);
+
+  const activeUrl = useNativeBrowser ? navState.url || subTask.targetUrl : subTask.targetUrl;
+
   const displayUrl = (() => {
     if (isSearch) {
       try {
         const q = new URL(subTask.targetUrl.replace('carule://', 'https://carule.local/')).searchParams.get('q');
-        return q ? `Search: ${q}` : subTask.targetApp;
+        return q ? `Search · ${q}` : subTask.targetApp;
       } catch {
         return subTask.targetApp;
       }
     }
-    return subTask.targetUrl;
+    return activeUrl;
   })();
 
+  const recentSteps = subTask.steps.slice(-4);
+  const showToolbarActions = useNativeBrowser || !blocked;
+  const showLoadingLine = navState.isLoading || isRunning;
+
   return (
-    <section className="ex-watch-browser-panel" aria-label={`Watching ${subTask.targetApp}`}>
-      <div className="ex-watch-browser-header">
-        <div className="ex-watch-browser-title">
-          <span className="ex-ctx-tag">{subTask.contextId}</span>
-          <span className="ex-watch-app-name">{subTask.targetApp}</span>
-          <span className="ex-watch-url" title={subTask.targetUrl}>
-            {displayUrl}
-          </span>
-        </div>
-
-        <div className="ex-watch-browser-controls">
-          <button
-            type="button"
-            className="ex-icon-btn"
-            title="Reload view"
-            aria-label="Reload view"
-            onClick={() => setRefreshTick((t) => t + 1)}
-          >
-            <RotateCw size={13} />
-          </button>
-          <button
-            type="button"
-            className="ex-icon-btn"
-            title="Open in native Chromium tab"
-            aria-label="Open in native Chromium tab"
-            onClick={() => onOpenInMainTab(subTask.targetUrl, subTask.targetApp)}
-          >
-            <ExternalLink size={13} />
-          </button>
-          <button
-            type="button"
-            className="ex-icon-btn"
-            title="Close watch panel"
-            aria-label="Close watch panel"
-            onClick={onClose}
-          >
-            <X size={14} />
-          </button>
-        </div>
-      </div>
-
-      <div className="ex-watch-browser-stage">
-        {isSearch ? (
-          <Suspense fallback={<div className="p-4 text-xs text-[var(--text-3)]">Loading view...</div>}>
-            <SearchResultsView key={`${subTask.id}-${refreshTick}`} url={subTask.targetUrl} />
-          </Suspense>
-        ) : blocked ? (
-          <div className="ex-watch-blocked">
-            <div className="ex-watch-blocked-card">
-              <div className="flex items-center gap-2">
-                <Globe size={16} className="text-[var(--text-2)] shrink-0" />
-                <strong className="text-sm text-[var(--text)] break-all">{subTask.targetUrl}</strong>
-              </div>
-              <p className="text-xs text-[var(--text-2)] mt-2 leading-relaxed">
-                {subTask.extractedSummary ||
-                  `${subTask.targetApp} blocks embedded iframe previews. Open directly in a native Carule Chromium tab to watch or intervene live.`}
-              </p>
+    <div className="ex-watch-full-stage">
+      <section
+        className="saas-tray ex-browser-frame-tray"
+        aria-label={`Watching ${subTask.targetApp}`}
+      >
+        {/* Top Browser Chrome Tray Strip */}
+        <div className={`saas-tray-header ex-browser-chrome-bar ${showLoadingLine ? 'is-loading' : ''}`}>
+          {useNativeBrowser && (
+            <div className="ex-watch-browser-controls">
               <button
                 type="button"
-                className="ex-open-tab-cta mt-4"
-                onClick={() => onOpenInMainTab(subTask.targetUrl, subTask.targetApp)}
+                className="ex-icon-btn"
+                title="Back"
+                aria-label="Back"
+                disabled={!navState.canGoBack}
+                onClick={() => window.electronAPI?.goBack(watchTabId)}
               >
-                <ExternalLink size={13} />
-                <span>Open Live in Browser Tab</span>
+                <ArrowLeft size={13} />
+              </button>
+              <button
+                type="button"
+                className="ex-icon-btn"
+                title="Forward"
+                aria-label="Forward"
+                disabled={!navState.canGoForward}
+                onClick={() => window.electronAPI?.goForward(watchTabId)}
+              >
+                <ArrowRight size={13} />
               </button>
             </div>
+          )}
+
+          <div className="saas-tray-card ex-watch-omnibox">
+            {useNativeBrowser && navState.favicon ? (
+              <img src={navState.favicon} alt="" className="ex-watch-favicon" aria-hidden="true" />
+            ) : (
+              <Lock size={11} className="ex-watch-lock" aria-hidden="true" />
+            )}
+            <span className="ex-ctx-tag">{subTask.contextId}</span>
+            <span className="ex-watch-url" title={activeUrl}>
+              {displayUrl}
+            </span>
+            {isRunning && (
+              <span className="ex-watch-live-step" title={subTask.currentAction}>
+                {subTask.currentAction}
+              </span>
+            )}
           </div>
-        ) : (
-          <iframe
-            key={`${subTask.id}-${refreshTick}`}
-            src={subTask.targetUrl}
-            className="w-full h-full border-none"
-            title={subTask.targetApp}
-            sandbox="allow-scripts allow-same-origin allow-forms allow-popups"
-          />
-        )}
-      </div>
-    </section>
+
+          {showToolbarActions && (
+            <div className="ex-watch-browser-controls">
+              <button
+                type="button"
+                className="ex-icon-btn"
+                title="Reload view"
+                aria-label="Reload view"
+                onClick={() => {
+                  if (useNativeBrowser) {
+                    window.electronAPI?.reload(watchTabId);
+                  } else {
+                    setRefreshTick((t) => t + 1);
+                  }
+                }}
+              >
+                <RotateCw size={13} className={navState.isLoading ? 'animate-spin' : ''} />
+              </button>
+              <button
+                type="button"
+                className="ex-icon-btn"
+                title="Open in native Chromium tab"
+                aria-label="Open in native Chromium tab"
+                onClick={() => onOpenInMainTab(activeUrl, subTask.targetApp)}
+              >
+                <ExternalLink size={13} />
+              </button>
+            </div>
+          )}
+
+          {showLoadingLine && <span className="ex-watch-loading-line" aria-hidden="true" />}
+        </div>
+
+        {/* Full-Width Elevated Browser Viewport */}
+        <div ref={viewportRef} className="saas-tray-card ex-browser-viewport-card">
+          {useNativeBrowser ? (
+            <div className="ex-watch-native-backdrop">
+              <span className="ex-ctx-tag">{subTask.contextId}</span>
+              <span className="ex-watch-native-label">
+                {pendingHitlCount > 0
+                  ? 'Paused for guardrail approval'
+                  : `Rendering ${subTask.targetApp} in native Chromium view...`}
+              </span>
+            </div>
+          ) : isSearch ? (
+            <Suspense fallback={<div className="p-5 text-xs text-[var(--text-3)]">Loading search view...</div>}>
+              <SearchResultsView key={`${subTask.id}-${refreshTick}`} url={subTask.targetUrl} />
+            </Suspense>
+          ) : blocked ? (
+            <div className="ex-watch-session-stage">
+              <div className="saas-tray ex-watch-session-tray">
+                <div className="saas-tray-header">
+                  <span className="saas-kicker saas-metric-num">
+                    {subTask.contextId} · {subTask.targetApp.toUpperCase()} SESSION
+                  </span>
+                  {subTask.stage ? (
+                    <span className="ex-stage-pill">Stage {subTask.stage}</span>
+                  ) : null}
+                </div>
+
+                <div className="saas-tray-card ex-watch-session-card">
+                  <div className="ex-watch-session-top">
+                    <div className="ex-watch-session-copy">
+                      <div className="ex-watch-session-host">
+                        <Globe size={15} className="shrink-0 text-[var(--text-2)]" aria-hidden="true" />
+                        <span className="ex-watch-session-url">{subTask.targetUrl}</span>
+                      </div>
+                      <p className="ex-watch-session-summary">
+                        {subTask.extractedSummary ||
+                          subTask.currentAction ||
+                          `${subTask.targetApp} restricts embedded iframe views.`}
+                      </p>
+                    </div>
+                    <PixelMatrix
+                      seed={subTask.contextId}
+                      progress={subTask.progress}
+                      completed={subTask.phase === 'completed'}
+                      label={subTask.targetApp}
+                    />
+                  </div>
+
+                  {recentSteps.length > 0 && (
+                    <div className="ex-watch-session-steps" aria-label="Captured worker steps">
+                      {recentSteps.map((step) => (
+                        <div key={step.id} className="ex-watch-step-row">
+                          <span className="ex-watch-step-phase">{step.phase}</span>
+                          <span className="ex-watch-step-action">{step.action}</span>
+                          {step.mmid && <code className="ex-mini-mmid">{step.mmid}</code>}
+                          <span className="ex-watch-step-ms">{step.durationMs}ms</span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+
+                  <div className="ex-watch-session-footer">
+                    <span className="ex-watch-session-note">
+                      Web preview blocks third-party iframes · Desktop Electron renders inline
+                    </span>
+                    <button
+                      type="button"
+                      className="ex-open-tab-cta"
+                      onClick={() => onOpenInMainTab(subTask.targetUrl, subTask.targetApp)}
+                    >
+                      <ExternalLink size={13} />
+                      <span>Open Live in Browser Tab</span>
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          ) : (
+            <iframe
+              key={`${subTask.id}-${refreshTick}`}
+              src={subTask.targetUrl}
+              className="ex-watch-iframe"
+              title={subTask.targetApp}
+              sandbox="allow-scripts allow-same-origin allow-forms allow-popups"
+            />
+          )}
+        </div>
+      </section>
+    </div>
   );
 };
 

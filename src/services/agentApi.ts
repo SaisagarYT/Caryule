@@ -23,6 +23,7 @@ export interface IntentClassification {
 export interface ExecuteGoalOptions {
   model?: AgentModel;
   forceBrowserExecution?: boolean;
+  appendToRunId?: string;
   onRunStarted?: (run: TaskRun) => void;
   onRunCompleted?: (run: TaskRun) => void;
 }
@@ -167,7 +168,10 @@ export const classifyIntent = (
   };
 };
 
-const detectBlueprintsForGoal = (goal: string): SubTaskBlueprint[] => {
+const detectBlueprintsForGoal = (
+  goal: string,
+  allowSingleWorker = false
+): SubTaskBlueprint[] => {
   const lower = goal.toLowerCase();
   const list: SubTaskBlueprint[] = [];
 
@@ -523,43 +527,43 @@ const detectBlueprintsForGoal = (goal: string): SubTaskBlueprint[] => {
     });
   }
 
-  // General multi-source concurrent verification fallback
+  // General concurrent verification fallback
   if (list.length === 0) {
     const encoded = encodeURIComponent(goal);
-    list.push(
-      {
-        title: 'Inspect primary documentation & live specifications',
-        targetApp: 'Wikipedia / Docs',
-        targetUrl: `carule://search?q=${encoded}`,
-        stage: 1,
-        sequentialEstimateMs: 3200,
-        summary: `Verified core references and structured facts for "${goal}".`,
-        steps: [
-          {
-            phase: 'planner',
-            action: 'Plan primary reference lookup',
-            toolName: 'planner.decompose',
-            detail: 'Allocate isolated ctx-1 for encyclopedic/reference verification.',
-            durationMs: 320,
-          },
-          {
-            phase: 'browser',
-            action: 'Extract primary reference sections',
-            toolName: 'dom.extract',
-            mmid: '#04',
-            detail: 'Tagged headings and extracted concise reference points.',
-            durationMs: 780,
-          },
-          {
-            phase: 'critique',
-            action: 'Cross-check citation integrity',
-            toolName: 'critique.verifyGoal',
-            detail: 'Verified links and factual consistency.',
-            durationMs: 390,
-          },
-        ],
-      },
-      {
+    list.push({
+      title: 'Inspect primary documentation & live specifications',
+      targetApp: 'Wikipedia / Docs',
+      targetUrl: `carule://search?q=${encoded}`,
+      stage: 1,
+      sequentialEstimateMs: 3200,
+      summary: `Verified core references and structured facts for "${goal}".`,
+      steps: [
+        {
+          phase: 'planner',
+          action: 'Plan primary reference lookup',
+          toolName: 'planner.decompose',
+          detail: 'Allocate isolated context for encyclopedic/reference verification.',
+          durationMs: 320,
+        },
+        {
+          phase: 'browser',
+          action: 'Extract primary reference sections',
+          toolName: 'dom.extract',
+          mmid: '#04',
+          detail: 'Tagged headings and extracted concise reference points.',
+          durationMs: 780,
+        },
+        {
+          phase: 'critique',
+          action: 'Cross-check citation integrity',
+          toolName: 'critique.verifyGoal',
+          detail: 'Verified links and factual consistency.',
+          durationMs: 390,
+        },
+      ],
+    });
+    if (!allowSingleWorker) {
+      list.push({
         title: 'Cross-verify community implementations & examples',
         targetApp: 'GitHub',
         targetUrl: `https://github.com/search?q=${encoded}`,
@@ -570,7 +574,7 @@ const detectBlueprintsForGoal = (goal: string): SubTaskBlueprint[] => {
             phase: 'planner',
             action: 'Plan repository cross-check',
             toolName: 'planner.decompose',
-            detail: 'Allocate isolated ctx-2 for parallel code/community verification.',
+            detail: 'Allocate isolated context for parallel code/community verification.',
             durationMs: 340,
           },
           {
@@ -589,9 +593,9 @@ const detectBlueprintsForGoal = (goal: string): SubTaskBlueprint[] => {
             durationMs: 410,
           },
         ],
-      }
-    );
-  } else if (list.length === 1 && !isLoopbackOrPrivateHost(goal)) {
+      });
+    }
+  } else if (!allowSingleWorker && list.length === 1 && !isLoopbackOrPrivateHost(goal)) {
     // Pair single action task with parallel verification context to demonstrate isolation
     list.push({
       title: 'Cross-reference Workspace Knowledge & Policy',
@@ -963,6 +967,37 @@ const advanceSimulatedSubTask = (
   }, stepTemplate.durationMs);
 };
 
+const launchSubTaskControllers = (
+  runId: string,
+  blueprints: SubTaskBlueprint[],
+  subTasks: SubTask[],
+  firstStage: number,
+  onRunCompleted?: (run: TaskRun) => void
+) => {
+  blueprints.forEach((bp, index) => {
+    const subTask = subTasks[index];
+    const key = `${runId}:${subTask.id}`;
+    const isInitialStage = (subTask.stage || 1) === firstStage;
+
+    activeControllers.set(key, {
+      runId,
+      subTaskId: subTask.id,
+      blueprint: bp,
+      nextStepIndex: 0,
+      paused: !isInitialStage,
+      waitingHitl: false,
+      cancelled: false,
+      stage: subTask.stage || 1,
+      waitingDependency: !isInitialStage,
+      timer: null,
+    });
+
+    if (isInitialStage) {
+      setTimeout(() => advanceSimulatedSubTask(key, onRunCompleted), 90 + index * 60);
+    }
+  });
+};
+
 /**
  * Executes a high-level user goal either via the live Port 8000 backend API
  * or via the local concurrent multi-agent simulator.
@@ -975,10 +1010,56 @@ export const executeGoal = async (
   const agentStore = useAgentStore.getState();
   const browserStore = useBrowserStore.getState();
   const model = options.model || browserStore.selectedModel;
-  const classification = classifyIntent(goal, options.forceBrowserExecution);
-
-  const runId = `run-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 5)}`;
   const startedAt = Date.now();
+
+  // Live mid-run append: add new parallel worker(s) directly onto currently executing run
+  if (options.appendToRunId && agentStore.executionMode !== 'live') {
+    const existingRun = agentStore.runs.find((r) => r.id === options.appendToRunId);
+    if (existingRun && existingRun.status === 'running') {
+      const appendedBlueprints = detectBlueprintsForGoal(goal, true);
+      const startIndex = existingRun.subTasks.length;
+      const batchTag = Date.now().toString(36).slice(-4);
+
+      const appendedTasks: SubTask[] = appendedBlueprints.map((bp, index) => ({
+        id: `${existingRun.id}-sub-${startIndex + index + 1}-${batchTag}`,
+        title: bp.title,
+        targetApp: bp.targetApp,
+        targetUrl: bp.targetUrl,
+        contextId: `ctx-${startIndex + index + 1}`,
+        spaceId: agentStore.activeSpaceId,
+        stage: 1,
+        phase: 'planner',
+        progress: 8,
+        steps: [],
+        currentAction: 'Initializing isolated BrowserContext...',
+        startedAt,
+        sequentialEstimateMs: bp.sequentialEstimateMs,
+      }));
+
+      agentStore.updateRun(existingRun.id, (curr) => ({
+        ...curr,
+        goal: curr.goal.includes(goal) ? curr.goal : `${curr.goal} · ${goal}`,
+        status: 'running',
+        topology: curr.topology === 'coordinated' ? 'coordinated' : 'parallel',
+        aggregatedResult: undefined,
+        metrics: undefined,
+        subTasks: [...curr.subTasks, ...appendedTasks],
+      }));
+
+      launchSubTaskControllers(
+        existingRun.id,
+        appendedBlueprints,
+        appendedTasks,
+        1,
+        options.onRunCompleted
+      );
+
+      return useAgentStore.getState().runs.find((r) => r.id === existingRun.id) || existingRun;
+    }
+  }
+
+  const classification = classifyIntent(goal, options.forceBrowserExecution);
+  const runId = `run-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 5)}`;
 
   // Live backend path (when backend server on Port 8000 is enabled)
   if (agentStore.executionMode === 'live') {
@@ -1224,28 +1305,7 @@ export const executeGoal = async (
   options.onRunStarted?.(multiRun);
 
   // Launch Stage 1 workers concurrently; Stage 2+ wake automatically after prior stage finishes
-  blueprints.forEach((bp, index) => {
-    const subTask = subTasks[index];
-    const key = `${runId}:${subTask.id}`;
-    const isInitialStage = (subTask.stage || 1) === firstStage;
-
-    activeControllers.set(key, {
-      runId,
-      subTaskId: subTask.id,
-      blueprint: bp,
-      nextStepIndex: 0,
-      paused: !isInitialStage,
-      waitingHitl: false,
-      cancelled: false,
-      stage: subTask.stage || 1,
-      waitingDependency: !isInitialStage,
-      timer: null,
-    });
-
-    if (isInitialStage) {
-      setTimeout(() => advanceSimulatedSubTask(key, options.onRunCompleted), 90 + index * 60);
-    }
-  });
+  launchSubTaskControllers(runId, blueprints, subTasks, firstStage, options.onRunCompleted);
 
   return multiRun;
 };

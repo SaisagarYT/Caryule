@@ -122,6 +122,8 @@ export type ExecutionTopology = 'separate' | 'parallel' | 'coordinated';
 export interface TaskRun {
   id: string;
   goal: string;
+  customTitle?: string;
+  pinned?: boolean;
   intent: IntentRoute;
   intentReason: string;
   topology?: ExecutionTopology;

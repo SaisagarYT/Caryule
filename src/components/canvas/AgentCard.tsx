@@ -9,6 +9,7 @@ import {
   Film,
   Terminal,
 } from 'lucide-react';
+import { PixelMatrix } from '../common/PixelMatrix';
 import type { SubTask, TaskPhase } from '../../types/agent';
 
 export type NodeMenuSection = 'plan' | 'tokens' | 'recording' | 'logs';
@@ -42,14 +43,6 @@ const getDisplayState = (sub: SubTask): { label: string; tone: string } => {
   if (isSearch) return { label: 'Searching', tone: 'searching' };
   return { label: 'Processing', tone: 'processing' };
 };
-
-const MATRIX_COLS = 6;
-const MATRIX_ROWS = 6;
-const COLUMN_PROFILES = [
-  [2, 4, 3, 5, 2, 4],
-  [3, 2, 5, 3, 4, 3],
-  [2, 3, 2, 4, 5, 3],
-];
 
 export const AgentCard: React.FC<AgentCardProps> = ({
   subTask,
@@ -99,14 +92,6 @@ export const AgentCard: React.FC<AgentCardProps> = ({
     }
   })();
 
-  const profileIdx =
-    subTask.contextId
-      .split('')
-      .reduce((acc, ch) => acc + ch.charCodeAt(0), 0) % COLUMN_PROFILES.length;
-  const colHeights = COLUMN_PROFILES[profileIdx];
-  const progressRatio = Math.max(0, Math.min(1, subTask.progress / 100));
-  const activeCols = Math.ceil(progressRatio * MATRIX_COLS);
-
   const summaryText =
     subTask.phase === 'completed' && subTask.extractedSummary
       ? subTask.extractedSummary
@@ -114,7 +99,10 @@ export const AgentCard: React.FC<AgentCardProps> = ({
 
   return (
     <article
+      data-worker-id={subTask.id}
       className={`saas-tray ex-worker-tray ${isWatching ? 'is-watching' : ''} ${
+        isRunning ? 'is-running' : subTask.phase === 'completed' ? 'is-done' : ''
+      } ${
         compact ? 'is-compact' : ''
       }`}
       aria-label={`${subTask.targetApp} worker card`}
@@ -153,43 +141,12 @@ export const AgentCard: React.FC<AgentCardProps> = ({
           </div>
 
           {/* Monochrome 6x6 Pixel-Matrix Progress Grid */}
-          <div
-            className="ex-pixel-matrix"
-            role="progressbar"
-            aria-valuenow={subTask.progress}
-            aria-valuemin={0}
-            aria-valuemax={100}
-            aria-label={`${subTask.targetApp} progress ${subTask.progress}%`}
-            title={`${subTask.progress}%`}
-          >
-            {Array.from({ length: MATRIX_COLS }).map((_, colIdx) => {
-              const targetH = colHeights[colIdx];
-              const isColReached = colIdx < activeCols;
-              const filledRows = isColReached
-                ? subTask.phase === 'completed'
-                  ? targetH
-                  : Math.max(1, Math.round(targetH * progressRatio))
-                : 0;
-
-              return (
-                <div key={colIdx} className="ex-pixel-col">
-                  {Array.from({ length: MATRIX_ROWS }).map((__, rowIdx) => {
-                    const rowFromBottom = MATRIX_ROWS - 1 - rowIdx;
-                    const isActive = rowFromBottom < filledRows;
-                    const isGhostBar = !isActive && rowFromBottom < targetH;
-                    return (
-                      <span
-                        key={rowIdx}
-                        className={`ex-pixel-cell ${
-                          isActive ? 'is-on' : isGhostBar ? 'is-ghost' : ''
-                        }`}
-                      />
-                    );
-                  })}
-                </div>
-              );
-            })}
-          </div>
+          <PixelMatrix
+            seed={subTask.contextId}
+            progress={subTask.progress}
+            completed={subTask.phase === 'completed'}
+            label={subTask.targetApp}
+          />
         </div>
 
         {/* Bottom Card Controls: watch + ... Menu */}

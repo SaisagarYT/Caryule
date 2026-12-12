@@ -17,6 +17,7 @@ const SPACE_STORAGE_KEY = 'carule-active-space';
 const SECURITY_STORAGE_KEY = 'carule-security-policy';
 const MODE_STORAGE_KEY = 'carule-execution-mode';
 const BACKEND_URL_KEY = 'carule-backend-url';
+const RUNS_STORAGE_KEY = 'carule-orchestrator-runs';
 
 const DEFAULT_SPACES: WorkspaceSpace[] = [
   {
@@ -392,11 +393,49 @@ export interface AgentStoreState {
   setBackendUrl: (url: string) => void;
   setTabChatThread: (tabId: string, updater: (prev: TabChatThread) => TabChatThread) => void;
   clearTabChat: (tabId: string) => void;
+  removeRun: (runId: string) => void;
+  restoreRuns: (runsToRestore: TaskRun[], selectRunId?: string | null) => void;
+  togglePinRun: (runId: string) => void;
+  renameRun: (runId: string, customTitle: string) => void;
+  clearCompletedRuns: () => void;
   clearRuns: () => void;
 }
 
+const persistRuns = (runs: TaskRun[]) => {
+  safeSetStorage(RUNS_STORAGE_KEY, JSON.stringify(runs.slice(0, 40)));
+};
+
+const loadStoredRuns = (): TaskRun[] => {
+  const raw = safeGetStorage(RUNS_STORAGE_KEY);
+  if (!raw) return [SEED_RUN];
+  try {
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [SEED_RUN];
+    return (parsed as TaskRun[]).map((run) => {
+      const wasActive = run.status === 'running' || run.status === 'waiting_hitl';
+      return {
+        ...run,
+        status: wasActive ? 'paused' : run.status,
+        subTasks: Array.isArray(run.subTasks)
+          ? run.subTasks.map((sub) =>
+              sub.phase === 'planner' ||
+              sub.phase === 'browser' ||
+              sub.phase === 'critique' ||
+              sub.phase === 'recovery' ||
+              sub.phase === 'waiting_hitl'
+                ? { ...sub, phase: 'paused', currentAction: 'Paused (session reloaded)' }
+                : sub
+            )
+          : [],
+      };
+    });
+  } catch {
+    return [SEED_RUN];
+  }
+};
+
 export const useAgentStore = create<AgentStoreState>((set) => ({
-  runs: [SEED_RUN],
+  runs: loadStoredRuns(),
   activeRunId: null,
   pendingHitl: [],
   obstacles: [],
@@ -414,16 +453,25 @@ export const useAgentStore = create<AgentStoreState>((set) => ({
   upsertRun: (run) =>
     set((state) => {
       const exists = state.runs.some((r) => r.id === run.id);
+      const next = exists
+        ? state.runs.map((r) => (r.id === run.id ? run : r))
+        : [run, ...state.runs];
+      persistRuns(next);
       return {
-        runs: exists ? state.runs.map((r) => (r.id === run.id ? run : r)) : [run, ...state.runs],
+        runs: next,
         activeRunId: run.id,
       };
     }),
 
   updateRun: (runId, updater) =>
-    set((state) => ({
-      runs: state.runs.map((r) => (r.id === runId ? updater(r) : r)),
-    })),
+    set((state) => {
+      const next = state.runs.map((r) => (r.id === runId ? updater(r) : r));
+      const updated = next.find((r) => r.id === runId);
+      if (updated && updated.status !== 'running') {
+        persistRuns(next);
+      }
+      return { runs: next };
+    }),
 
   updateSubTask: (runId, subTaskId, updater) =>
     set((state) => ({
@@ -551,5 +599,71 @@ export const useAgentStore = create<AgentStoreState>((set) => ({
       return { tabChats: next };
     }),
 
-  clearRuns: () => set({ runs: [], activeRunId: null, pendingHitl: [], obstacles: [], tabChats: {} }),
+  removeRun: (runId) =>
+    set((state) => {
+      const next = state.runs.filter((r) => r.id !== runId);
+      persistRuns(next);
+      return {
+        runs: next,
+        activeRunId: state.activeRunId === runId ? null : state.activeRunId,
+      };
+    }),
+
+  restoreRuns: (runsToRestore, selectRunId) =>
+    set((state) => {
+      const existingIds = new Set(state.runs.map((r) => r.id));
+      const merged = [...state.runs];
+      runsToRestore.forEach((r) => {
+        if (!existingIds.has(r.id)) {
+          merged.push(r);
+        }
+      });
+      merged.sort((a, b) => b.startedAt - a.startedAt);
+      persistRuns(merged);
+      return {
+        runs: merged,
+        activeRunId: selectRunId !== undefined ? selectRunId : state.activeRunId,
+      };
+    }),
+
+  togglePinRun: (runId) =>
+    set((state) => {
+      const next = state.runs.map((r) =>
+        r.id === runId ? { ...r, pinned: !r.pinned } : r
+      );
+      persistRuns(next);
+      return { runs: next };
+    }),
+
+  renameRun: (runId, customTitle) =>
+    set((state) => {
+      const trimmed = customTitle.trim();
+      const next = state.runs.map((r) =>
+        r.id === runId ? { ...r, customTitle: trimmed || undefined } : r
+      );
+      persistRuns(next);
+      return { runs: next };
+    }),
+
+  clearCompletedRuns: () =>
+    set((state) => {
+      const remaining = state.runs.filter(
+        (r) =>
+          r.pinned ||
+          r.status === 'running' ||
+          r.status === 'waiting_hitl' ||
+          r.status === 'paused'
+      );
+      persistRuns(remaining);
+      const stillActive = state.activeRunId && remaining.some((r) => r.id === state.activeRunId);
+      return {
+        runs: remaining,
+        activeRunId: stillActive ? state.activeRunId : null,
+      };
+    }),
+
+  clearRuns: () => {
+    persistRuns([]);
+    set({ runs: [], activeRunId: null, pendingHitl: [], obstacles: [], tabChats: {} });
+  },
 }));
