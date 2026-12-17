@@ -275,6 +275,23 @@
   overflow-wrap: break-word;
 }
 
+.guardrail-trust-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: var(--r-md, 8px);
+  border: 1px solid var(--line);
+  background-color: var(--surface-2);
+  font-size: 0.75rem;
+  color: var(--text-2);
+  cursor: pointer;
+}
+
+.guardrail-trust-row input[type='checkbox'] {
+  accent-color: var(--attention);
+}
+
 .guardrail-isolation-note {
   margin: 0;
   font-size: 0.75rem;

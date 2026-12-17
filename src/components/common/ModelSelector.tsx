@@ -1,54 +1,64 @@
 import React from 'react';
-import * as Select from '@radix-ui/react-select';
-import { Bot, Check, ChevronDown, Cpu, Sparkles, Zap } from 'lucide-react';
+import { CaruleMark } from './CaruleMark';
+import { SaaSSelect } from './SaaSSelect';
 import type { AgentModel } from '../../types';
+
+/** Official Anthropic Claude starburst mark (monochrome currentColor). */
+const ClaudeBrandIcon: React.FC<{ size?: number }> = ({ size = 13 }) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+    <path d="M12 2c.6 0 1.05.42 1.12 1l.52 5.02 3.92-3.16a1.12 1.12 0 0 1 1.56 1.56l-3.16 3.92 5.02.52a1.12 1.12 0 0 1 0 2.24l-5.02.52 3.16 3.92a1.12 1.12 0 0 1-1.56 1.56l-3.92-3.16-.52 5.02a1.12 1.12 0 0 1-2.24 0l-.52-5.02-3.92 3.16a1.12 1.12 0 0 1-1.56-1.56l3.16-3.92-5.02-.52a1.12 1.12 0 0 1 0-2.24l5.02-.52-3.16-3.92a1.12 1.12 0 0 1 1.56-1.56l3.92 3.16.52-5.02c.07-.58.52-1 1.12-1Z" />
+  </svg>
+);
+
+/** Official OpenAI hexagonal blossom mark (monochrome currentColor). */
+const OpenAIBrandIcon: React.FC<{ size?: number }> = ({ size = 13 }) => (
+  <svg
+    width={size}
+    height={size}
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="1.75"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    aria-hidden="true"
+  >
+    <path d="M12 3.2a4.3 4.3 0 0 1 3.72 2.15l3.9 2.25a4.3 4.3 0 0 1 1.58 5.87l-1.56 2.7a4.3 4.3 0 0 1-3.72 2.15H8.08a4.3 4.3 0 0 1-3.72-2.15l-1.56-2.7a4.3 4.3 0 0 1 1.58-5.87l3.9-2.25A4.3 4.3 0 0 1 12 3.2Z" />
+    <circle cx="12" cy="12" r="2.6" />
+  </svg>
+);
 
 export interface AgentModelMeta {
   id: AgentModel;
   name: string;
   shortLabel: string;
-  badge: string;
-  badgeColor: string;
-  description: string;
-  icon: React.FC<{ size?: number; className?: string }>;
+  icon: React.ReactNode;
 }
 
 export const AGENT_MODEL_OPTIONS: AgentModelMeta[] = [
   {
     id: 'magic',
-    name: 'Auto (Magic)',
+    name: 'Auto',
     shortLabel: 'Auto',
-    badge: 'Default',
-    badgeColor: 'badge-neutral',
-    description: 'Dynamic intelligence, auto-selects optimal model',
-    icon: Sparkles,
+    icon: <CaruleMark size={13} />,
   },
   {
     id: 'in-depth',
     name: 'Claude 3.5 Sonnet',
     shortLabel: 'Sonnet 3.5',
-    badge: 'Reasoning',
-    badgeColor: 'badge-neutral',
-    description: 'Advanced deep research, web analysis & synthesis',
-    icon: Cpu,
+    icon: <ClaudeBrandIcon size={13} />,
   },
   {
     id: 'holistic',
-    name: 'GPT-4o Omniscient',
+    name: 'GPT-4o',
     shortLabel: 'GPT-4o',
-    badge: 'Multimodal',
-    badgeColor: 'badge-neutral',
-    description: 'Full workspace context, speed & vision reasoning',
-    icon: Bot,
+    icon: <OpenAIBrandIcon size={13} />,
   },
   {
     id: 'fast',
     name: 'Claude 3.5 Haiku',
     shortLabel: 'Haiku 3.5',
-    badge: 'Ultra Fast',
-    badgeColor: 'badge-neutral',
-    description: 'Instant responses, lightweight page summaries',
-    icon: Zap,
+    icon: <ClaudeBrandIcon size={13} />,
   },
 ];
 
@@ -59,15 +69,13 @@ interface ModelSelectorProps {
   ariaLabel?: string;
 }
 
-/** Shared AI model selector reused across Orchestrator, Chat Sidebar, Console, and Profile. */
+/** Shared AI model selector reused across Orchestrator, Chat Sidebar, and Profile. */
 export const ModelSelector: React.FC<ModelSelectorProps> = ({
   value,
   onChange,
   variant = 'inline',
   ariaLabel = 'Reasoning model',
 }) => {
-  const active = AGENT_MODEL_OPTIONS.find((m) => m.id === value) || AGENT_MODEL_OPTIONS[0];
-
   if (variant === 'pills') {
     return (
       <div className="saas-segmented" role="group" aria-label={ariaLabel}>
@@ -86,92 +94,19 @@ export const ModelSelector: React.FC<ModelSelectorProps> = ({
     );
   }
 
-  if (variant === 'radix') {
-    return (
-      <Select.Root value={value} onValueChange={(v) => onChange(v as AgentModel)}>
-        <Select.Trigger
-          className="saas-select-wrap"
-          aria-label={ariaLabel}
-          title={active.description}
-        >
-          <Sparkles size={12} className="text-[var(--text-2)] shrink-0" />
-          <Select.Value>
-            <span className="saas-select-display">{active.shortLabel}</span>
-          </Select.Value>
-          <Select.Icon className="saas-select-chevron">
-            <ChevronDown size={11} strokeWidth={2} />
-          </Select.Icon>
-        </Select.Trigger>
-
-        <Select.Portal>
-          <Select.Content
-            className="prompt-model-select-content"
-            position="popper"
-            sideOffset={8}
-            align="start"
-          >
-            <div className="prompt-model-menu-header">
-              <span className="prompt-model-menu-title">Select Intelligence Model</span>
-              <span className="prompt-model-menu-badge">Carule</span>
-            </div>
-
-            <Select.Viewport className="prompt-model-select-viewport">
-              {AGENT_MODEL_OPTIONS.map((opt) => {
-                const Icon = opt.icon;
-                return (
-                  <Select.Item
-                    key={opt.id}
-                    value={opt.id}
-                    className="prompt-model-select-item"
-                  >
-                    <div className="prompt-model-item-left">
-                      <div className="prompt-model-icon-box">
-                        <Icon size={14} />
-                      </div>
-                      <div className="prompt-model-text-stack">
-                        <div className="prompt-model-name-row">
-                          <span className="prompt-model-item-title">
-                            <Select.ItemText>{opt.name}</Select.ItemText>
-                          </span>
-                          <span className={`prompt-model-item-badge ${opt.badgeColor}`}>
-                            {opt.badge}
-                          </span>
-                        </div>
-                        <span className="prompt-model-item-desc">{opt.description}</span>
-                      </div>
-                    </div>
-
-                    <Select.ItemIndicator className="prompt-model-indicator">
-                      <Check size={13} className="text-[var(--attention)] stroke-[2.5]" />
-                    </Select.ItemIndicator>
-                  </Select.Item>
-                );
-              })}
-            </Select.Viewport>
-          </Select.Content>
-        </Select.Portal>
-      </Select.Root>
-    );
-  }
-
   return (
-    <label className="saas-select-wrap" title={ariaLabel}>
-      <Sparkles size={12} className="text-[var(--text-2)]" />
-      <span className="saas-select-display">{active.shortLabel}</span>
-      <ChevronDown size={11} className="saas-select-chevron" aria-hidden="true" />
-      <select
-        aria-label={ariaLabel}
-        className="saas-native-select-overlay"
-        value={value}
-        onChange={(e) => onChange(e.target.value as AgentModel)}
-      >
-        {AGENT_MODEL_OPTIONS.map((m) => (
-          <option key={m.id} value={m.id}>
-            {m.shortLabel}
-          </option>
-        ))}
-      </select>
-    </label>
+    <SaaSSelect
+      value={value}
+      onChange={(next) => onChange(next as AgentModel)}
+      ariaLabel={ariaLabel}
+      variant="pill"
+      options={AGENT_MODEL_OPTIONS.map((m) => ({
+        value: m.id,
+        label: m.name,
+        triggerLabel: m.shortLabel,
+        icon: m.icon,
+      }))}
+    />
   );
 };
 

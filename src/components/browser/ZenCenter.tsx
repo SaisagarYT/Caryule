@@ -129,8 +129,11 @@ export const ZenCenter: React.FC = () => {
       <form onSubmit={handleSubmit} className="zen-input-form">
         <div className={`saas-tray zen-search-tray ${isListening ? 'is-listening' : ''}`}>
           <div className="saas-tray-header zen-search-tray-head">
-            <span className="saas-kicker saas-metric-num">
-              Home · {searchEngine.toUpperCase()} · {activeSpace.name}
+            <span className="saas-kicker saas-metric-num zen-tray-kicker">
+              <span>Home · {searchEngine.toUpperCase()} ·</span>
+              <span className="zen-space-name" title={activeSpace.name}>
+                {activeSpace.name}
+              </span>
             </span>
           </div>
 

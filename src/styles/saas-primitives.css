@@ -222,6 +222,9 @@
   font-size: 0.71875rem;
   font-weight: 500;
   color: inherit;
+  max-width: 145px;
+  overflow: hidden;
+  text-overflow: ellipsis;
   white-space: nowrap;
 }
 
@@ -231,19 +234,286 @@
   flex-shrink: 0;
 }
 
-.saas-native-select-overlay {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  opacity: 0;
-  cursor: pointer;
-  margin: 0;
+.saas-select-trigger-left {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
 }
 
-.saas-native-select-overlay option {
-  background-color: var(--surface);
+.saas-select-trigger-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-2);
+  flex-shrink: 0;
+}
+
+.saas-field-select-trigger {
+  width: 100%;
+  min-block-size: 36px;
+  padding: 6px 10px;
+  border: 1px solid var(--chrome-border);
+  border-radius: var(--r-md, 8px);
+  background-color: var(--surface-2);
   color: var(--text);
+  font-size: 0.8125rem;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  cursor: pointer;
+  transition: border-color 0.14s ease, background-color 0.14s ease;
+}
+
+.saas-field-select-trigger:hover {
+  border-color: var(--line-strong);
+  background-color: var(--surface-3);
+}
+
+.saas-field-select-trigger:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+.saas-select-content {
+  min-width: max(var(--radix-select-trigger-width, 136px), 148px);
+  background-color: var(--surface);
+  border: 1px solid var(--chrome-border);
+  border-radius: 12px;
+  box-shadow: var(--shadow-flyout);
+  padding: 4px;
+  z-index: 999999;
+}
+
+.saas-select-viewport {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.saas-select-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-block-size: 30px;
+  padding: 5px 8px;
+  border-radius: 8px;
+  font-size: 0.75rem;
+  font-weight: 500;
+  color: var(--text-2);
+  cursor: pointer;
+  outline: none;
+  user-select: none;
+  transition: background-color 0.12s ease, color 0.12s ease;
+}
+
+.saas-select-item[data-highlighted],
+.saas-select-item:hover {
+  background-color: var(--control-hover);
+  color: var(--text);
+}
+
+.saas-select-item[data-state="checked"] {
+  background-color: var(--surface-2);
+  color: var(--text);
+  font-weight: 600;
+}
+
+.saas-select-item-left {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  max-width: 220px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.saas-select-item-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-2);
+  flex-shrink: 0;
+}
+
+.saas-select-indicator {
+  display: inline-flex;
+  align-items: center;
+  color: var(--attention);
+  flex-shrink: 0;
+}
+
+/* Portal-rendered Tooltip (Escapes sidebar/webview stacking contexts) */
+.saas-tooltip {
+  position: fixed;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 9px;
+  border-radius: 8px;
+  background-color: var(--surface);
+  border: 1px solid var(--chrome-border);
+  box-shadow: var(--shadow-flyout);
+  color: var(--text);
+  font-size: 0.71875rem;
+  font-weight: 500;
+  white-space: nowrap;
+  pointer-events: none;
+  z-index: 999999;
+}
+
+.saas-tooltip.is-right {
+  transform: translateY(-50%);
+}
+
+.saas-tooltip.is-top {
+  transform: translate(-50%, -100%);
+}
+
+.saas-tooltip.is-bottom {
+  transform: translateX(-50%);
+}
+
+.saas-tooltip-kbd {
+  font-family: var(--font-mono);
+  font-size: 0.625rem;
+  color: var(--text-3);
+  background-color: var(--saas-tray-bg);
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  padding: 1px 4px;
+}
+
+/* Reusable Native <dialog> Confirmation Prompt */
+.saas-confirm-dialog {
+  margin: auto;
+  padding: 0;
+  border: none;
+  background: transparent;
+  max-width: 400px;
+  width: calc(100vw - 32px);
+  overflow: visible;
+}
+
+.saas-confirm-dialog::backdrop {
+  background: rgba(0, 0, 0, 0.45);
+  backdrop-filter: blur(3px);
+}
+
+.saas-confirm-surface {
+  background-color: var(--surface);
+  border: 1px solid var(--chrome-border);
+  border-radius: 14px;
+  box-shadow: var(--shadow-modal);
+  padding: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  color: var(--text);
+}
+
+.saas-confirm-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.saas-confirm-icon {
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  background-color: var(--surface-2);
+  border: 1px solid var(--chrome-border);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-2);
+  flex-shrink: 0;
+}
+
+.saas-confirm-icon.is-danger {
+  background-color: var(--danger-subtle);
+  border-color: color-mix(in srgb, var(--danger) 35%, transparent);
+  color: var(--danger);
+}
+
+.saas-confirm-title {
+  margin: 0;
+  flex: 1;
+  font-size: 0.9375rem;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.saas-confirm-close {
+  width: 26px;
+  height: 26px;
+  border-radius: 6px;
+  border: none;
+  background: transparent;
+  color: var(--text-3);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.saas-confirm-close:hover {
+  background-color: var(--control-hover);
+  color: var(--text);
+}
+
+.saas-confirm-msg {
+  margin: 0;
+  font-size: 0.8125rem;
+  line-height: 1.5;
+  color: var(--text-2);
+}
+
+.saas-confirm-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  padding-top: 4px;
+}
+
+.saas-confirm-btn {
+  min-block-size: 32px;
+  padding: 6px 14px;
+  border-radius: 8px;
+  border: 1px solid var(--chrome-border);
+  background-color: var(--surface-2);
+  color: var(--text);
+  font-size: 0.78125rem;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background-color 0.14s ease, border-color 0.14s ease;
+}
+
+.saas-confirm-btn:hover {
+  background-color: var(--surface-3);
+  border-color: var(--line-strong);
+}
+
+.saas-confirm-btn.is-danger {
+  background-color: var(--danger-subtle);
+  border-color: color-mix(in srgb, var(--danger) 40%, transparent);
+  color: var(--danger);
+  font-weight: 600;
+}
+
+.saas-confirm-btn.is-danger:hover {
+  border-color: var(--danger);
+}
+
+.saas-confirm-btn.is-primary {
+  background-color: var(--composer-orb);
+  color: var(--composer-on-orb);
+  border-color: transparent;
 }
 
 .saas-ghost-icon-btn {
@@ -315,21 +585,32 @@
   display: inline-flex;
   align-items: center;
   gap: 2px;
-  padding: 3px;
+  padding: 2px;
   background-color: var(--saas-tray-bg);
   border: 1px solid var(--saas-tray-border);
   border-radius: var(--r-circle);
 }
 
+:root[data-theme="light"] .saas-segmented {
+  background-color: #ebedf1;
+  border-color: rgba(15, 23, 42, 0.08);
+}
+
 .saas-segmented-btn {
-  min-block-size: 26px;
-  padding: 4px 12px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-block-size: 34px;
+  padding: 7px 16px;
   border-radius: var(--r-circle);
   border: 1px solid transparent;
   background: transparent;
   color: var(--text-3);
-  font-size: 0.71875rem;
+  font-size: 0.8125rem;
   font-weight: 500;
+  line-height: 1.2;
+  white-space: nowrap;
   cursor: pointer;
   transition: background-color 0.14s ease, color 0.14s ease, border-color 0.14s ease, box-shadow 0.14s ease;
 }
@@ -347,7 +628,8 @@
 }
 
 :root[data-theme="light"] .saas-segmented-btn.is-active {
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
+  border-color: rgba(15, 23, 42, 0.09);
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.06);
 }
 
 /* Shared Interactive Chip */

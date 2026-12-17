@@ -1,4 +1,4 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   ShieldAlert,
   ShieldCheck,
@@ -43,7 +43,12 @@ const getKindMeta = (request: HITLRequest) => {
 export const GuardrailModal: React.FC = () => {
   const pendingHitl = useAgentStore((s) => s.pendingHitl);
   const runs = useAgentStore((s) => s.runs);
+  const vaultCredentials = useAgentStore((s) => s.vaultCredentials);
+  const addVaultCredential = useAgentStore((s) => s.addVaultCredential);
+  const updateVaultPermission = useAgentStore((s) => s.updateVaultPermission);
+  const activeSpaceId = useAgentStore((s) => s.activeSpaceId);
   const dialogRef = useRef<HTMLDialogElement>(null);
+  const [trustDomainForSpace, setTrustDomainForSpace] = useState(false);
 
   const activeRequest = pendingHitl[0] || null;
   const parentRun = activeRequest
@@ -54,6 +59,7 @@ export const GuardrailModal: React.FC = () => {
   );
 
   useEffect(() => {
+    setTrustDomainForSpace(false);
     const dialog = dialogRef.current;
     if (!dialog) return;
 
@@ -66,6 +72,22 @@ export const GuardrailModal: React.FC = () => {
 
   const handleDecision = async (decision: 'approve' | 'manual' | 'reject') => {
     if (!activeRequest) return;
+    if (decision === 'approve' && trustDomainForSpace && activeRequest.kind !== 'url_policy') {
+      const spaceId = targetSubTask?.spaceId || activeSpaceId;
+      const existing = vaultCredentials.find(
+        (c) => c.domain === activeRequest.domain && c.spaceId === spaceId
+      );
+      if (existing) {
+        updateVaultPermission(existing.id, 'allow_space');
+      } else {
+        addVaultCredential({
+          domain: activeRequest.domain,
+          username: 'space-session',
+          spaceId,
+          permission: 'allow_space',
+        });
+      }
+    }
     await resolveHitl(activeRequest.id, decision);
   };
 
@@ -190,6 +212,19 @@ export const GuardrailModal: React.FC = () => {
                   </p>
                 )}
               </div>
+            )}
+
+            {activeRequest.kind !== 'url_policy' && (
+              <label className="guardrail-trust-row">
+                <input
+                  type="checkbox"
+                  checked={trustDomainForSpace}
+                  onChange={(e) => setTrustDomainForSpace(e.target.checked)}
+                />
+                <span>
+                  Remember Local Vault permission for <strong>{activeRequest.domain}</strong> in this Space
+                </span>
+              </label>
             )}
 
             <p className="guardrail-isolation-note">

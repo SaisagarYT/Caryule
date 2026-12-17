@@ -5,19 +5,25 @@ import type {
   HITLRequest,
   KnowledgeItem,
   ObstacleAlert,
+  SavedSkill,
   SecurityPolicySettings,
   SubTask,
   TabChatThread,
   TaskRun,
   TaskStep,
+  VaultCredential,
+  VaultPermission,
   WorkspaceSpace,
 } from '../types/agent';
 
 const SPACE_STORAGE_KEY = 'carule-active-space';
+const SPACES_STORAGE_KEY = 'carule-spaces-list';
 const SECURITY_STORAGE_KEY = 'carule-security-policy';
 const MODE_STORAGE_KEY = 'carule-execution-mode';
 const BACKEND_URL_KEY = 'carule-backend-url';
 const RUNS_STORAGE_KEY = 'carule-orchestrator-runs';
+const VAULT_STORAGE_KEY = 'carule-local-vault';
+const SKILLS_STORAGE_KEY = 'carule-local-skills';
 
 const DEFAULT_SPACES: WorkspaceSpace[] = [
   {
@@ -53,8 +59,12 @@ const DEFAULT_SPACES: WorkspaceSpace[] = [
 const DEFAULT_SECURITY_POLICY: SecurityPolicySettings = {
   ssrfGuard: true,
   hitlMode: 'payments_and_submits',
-  infisicalConnected: true,
+  localVaultEnabled: true,
   allowLoopbackDev: true,
+  askWhenStuck: true,
+  tidyUpTabs: true,
+  showWorkingBanner: true,
+  historyRetentionDays: 30,
 };
 
 const safeGetStorage = (key: string): string | null => {
@@ -345,6 +355,8 @@ const SEED_RUN: TaskRun = {
     recoveredSteps: 0,
     tokenBudgetUsed: 2640,
     tokenBudgetLimit: 16000,
+    tokensSaved: 1850,
+    replayedFromSkill: false,
   },
 };
 
@@ -360,6 +372,88 @@ const SEED_KNOWLEDGE: KnowledgeItem[] = [
   },
 ];
 
+const SEED_VAULT_CREDENTIALS: VaultCredential[] = [
+  {
+    id: 'vault-github-work',
+    domain: 'github.com',
+    username: 'saisankar@workspace.dev',
+    spaceId: 'space-work',
+    permission: 'allow_space',
+    updatedAt: 'Today',
+  },
+  {
+    id: 'vault-gmail-personal',
+    domain: 'mail.google.com',
+    username: 'personal@gmail.com',
+    spaceId: 'space-personal',
+    permission: 'ask',
+    updatedAt: 'Today',
+  },
+];
+
+const SEED_SKILLS: SavedSkill[] = [
+  {
+    id: 'skill-sprint-sync',
+    name: 'Sync Sprint GitHub Issues & Sheet',
+    domain: 'github.com',
+    targetUrl: 'https://github.com/issues',
+    goalTemplate: 'Check GitHub issues and update sprint sheet',
+    stepsCount: 6,
+    estimatedTokensSaved: 2150,
+    runCount: 3,
+    lastRunAt: SEED_RUN.createdAt,
+    createdAt: SEED_RUN.createdAt,
+  },
+  {
+    id: 'skill-mail-deadlines',
+    name: 'Extract Inbox Deadlines',
+    domain: 'mail.google.com',
+    targetUrl: 'https://mail.google.com',
+    goalTemplate: 'Scan inbox deadlines and summarize urgent threads',
+    stepsCount: 4,
+    estimatedTokensSaved: 1480,
+    runCount: 2,
+    lastRunAt: SEED_RUN.createdAt,
+    createdAt: SEED_RUN.createdAt,
+  },
+];
+
+const loadStoredVault = (): VaultCredential[] => {
+  const raw = safeGetStorage(VAULT_STORAGE_KEY);
+  if (!raw) return SEED_VAULT_CREDENTIALS;
+  try {
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? (parsed as VaultCredential[]) : SEED_VAULT_CREDENTIALS;
+  } catch {
+    return SEED_VAULT_CREDENTIALS;
+  }
+};
+
+const loadStoredSkills = (): SavedSkill[] => {
+  const raw = safeGetStorage(SKILLS_STORAGE_KEY);
+  if (!raw) return SEED_SKILLS;
+  try {
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? (parsed as SavedSkill[]) : SEED_SKILLS;
+  } catch {
+    return SEED_SKILLS;
+  }
+};
+
+const loadStoredSpaces = (): WorkspaceSpace[] => {
+  const raw = safeGetStorage(SPACES_STORAGE_KEY);
+  if (!raw) return DEFAULT_SPACES;
+  try {
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed) || parsed.length === 0) return DEFAULT_SPACES;
+    const defaultsById = new Set(DEFAULT_SPACES.map((d) => d.id));
+    const custom = (parsed as WorkspaceSpace[]).filter((s) => !defaultsById.has(s.id));
+    return [...DEFAULT_SPACES, ...custom];
+  } catch {
+    return DEFAULT_SPACES;
+  }
+};
+
 export interface AgentStoreState {
   runs: TaskRun[];
   activeRunId: string | null;
@@ -367,6 +461,8 @@ export interface AgentStoreState {
   obstacles: ObstacleAlert[];
   selectedElementTarget: AgentTargetElement | null;
   knowledgeItems: KnowledgeItem[];
+  vaultCredentials: VaultCredential[];
+  savedSkills: SavedSkill[];
   spaces: WorkspaceSpace[];
   activeSpaceId: string;
   securityPolicy: SecurityPolicySettings;
@@ -386,7 +482,18 @@ export interface AgentStoreState {
   setSelectedElementTarget: (target: AgentTargetElement | null) => void;
   addKnowledgeItem: (item: KnowledgeItem) => void;
   removeKnowledgeItem: (id: string) => void;
+  addVaultCredential: (entry: Omit<VaultCredential, 'id' | 'updatedAt'>) => void;
+  updateVaultPermission: (id: string, permission: VaultPermission) => void;
+  removeVaultCredential: (id: string) => void;
+  saveRunAsSkill: (run: TaskRun, customName?: string) => SavedSkill;
+  createManualSkill: (input: { name: string; domain: string; goalTemplate: string }) => SavedSkill;
+  removeSkill: (id: string) => void;
+  markSkillReplayed: (id: string) => void;
+  cleanupHistoryByRetention: (days?: number) => number;
   createSpace: (name: string, description: string) => void;
+  updateSpace: (spaceId: string, updates: { name: string; description?: string }) => void;
+  duplicateSpace: (spaceId: string) => void;
+  removeSpace: (spaceId: string) => void;
   setActiveSpace: (spaceId: string) => void;
   updateSecurityPolicy: (updates: Partial<SecurityPolicySettings>) => void;
   setExecutionMode: (mode: ExecutionMode) => void;
@@ -441,7 +548,9 @@ export const useAgentStore = create<AgentStoreState>((set) => ({
   obstacles: [],
   selectedElementTarget: null,
   knowledgeItems: SEED_KNOWLEDGE,
-  spaces: DEFAULT_SPACES,
+  vaultCredentials: loadStoredVault(),
+  savedSkills: loadStoredSkills(),
+  spaces: loadStoredSpaces(),
   activeSpaceId: safeGetStorage(SPACE_STORAGE_KEY) || 'space-default',
   securityPolicy: loadSecurityPolicy(),
   executionMode: (safeGetStorage(MODE_STORAGE_KEY) as ExecutionMode) || 'simulation',
@@ -531,23 +640,229 @@ export const useAgentStore = create<AgentStoreState>((set) => ({
       knowledgeItems: state.knowledgeItems.filter((k) => k.id !== id),
     })),
 
+  addVaultCredential: (entry) =>
+    set((state) => {
+      const next: VaultCredential[] = [
+        {
+          ...entry,
+          id: `vault-${Date.now().toString(36)}`,
+          updatedAt: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+        },
+        ...state.vaultCredentials,
+      ];
+      safeSetStorage(VAULT_STORAGE_KEY, JSON.stringify(next));
+      return { vaultCredentials: next };
+    }),
+
+  updateVaultPermission: (id, permission) =>
+    set((state) => {
+      const next = state.vaultCredentials.map((cred) =>
+        cred.id === id
+          ? {
+              ...cred,
+              permission,
+              updatedAt: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+            }
+          : cred
+      );
+      safeSetStorage(VAULT_STORAGE_KEY, JSON.stringify(next));
+      return { vaultCredentials: next };
+    }),
+
+  removeVaultCredential: (id) =>
+    set((state) => {
+      const next = state.vaultCredentials.filter((c) => c.id !== id);
+      safeSetStorage(VAULT_STORAGE_KEY, JSON.stringify(next));
+      return { vaultCredentials: next };
+    }),
+
+  saveRunAsSkill: (run, customName) => {
+    const primary = run.subTasks[0];
+    let domain = primary?.targetApp || 'web';
+    try {
+      if (primary?.targetUrl && !primary.targetUrl.startsWith('carule://')) {
+        domain = new URL(primary.targetUrl).hostname.replace(/^www\./, '');
+      }
+    } catch {
+      // keep fallback label
+    }
+    const stepsCount = Math.max(
+      1,
+      run.subTasks.reduce((sum, s) => sum + s.steps.length, 0)
+    );
+    const created: SavedSkill = {
+      id: `skill-${Date.now().toString(36)}`,
+      name: (customName || run.customTitle || run.goal).slice(0, 56),
+      domain,
+      targetUrl: primary?.targetUrl || 'https://carule.local',
+      goalTemplate: run.goal,
+      stepsCount,
+      estimatedTokensSaved: Math.max(850, (run.metrics?.tokenBudgetUsed || 1600) - 220),
+      runCount: 1,
+      lastRunAt: run.createdAt,
+      createdAt: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+    };
+    set((state) => {
+      const next = [created, ...state.savedSkills.filter((s) => s.goalTemplate !== created.goalTemplate)];
+      safeSetStorage(SKILLS_STORAGE_KEY, JSON.stringify(next));
+      return { savedSkills: next };
+    });
+    return created;
+  },
+
+  createManualSkill: ({ name, domain, goalTemplate }) => {
+    const cleanDomain = domain.trim().replace(/^https?:\/\//i, '').replace(/\/.*$/, '') || 'web';
+    const created: SavedSkill = {
+      id: `skill-${Date.now().toString(36)}`,
+      name: name.trim(),
+      domain: cleanDomain,
+      targetUrl: `https://${cleanDomain}`,
+      goalTemplate: goalTemplate.trim(),
+      stepsCount: 3,
+      estimatedTokensSaved: 1450,
+      runCount: 0,
+      createdAt: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+    };
+    set((state) => {
+      const next = [created, ...state.savedSkills];
+      safeSetStorage(SKILLS_STORAGE_KEY, JSON.stringify(next));
+      return { savedSkills: next };
+    });
+    return created;
+  },
+
+  removeSkill: (id) =>
+    set((state) => {
+      const next = state.savedSkills.filter((s) => s.id !== id);
+      safeSetStorage(SKILLS_STORAGE_KEY, JSON.stringify(next));
+      return { savedSkills: next };
+    }),
+
+  markSkillReplayed: (id) =>
+    set((state) => {
+      const next = state.savedSkills.map((s) =>
+        s.id === id
+          ? {
+              ...s,
+              runCount: s.runCount + 1,
+              lastRunAt: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+            }
+          : s
+      );
+      safeSetStorage(SKILLS_STORAGE_KEY, JSON.stringify(next));
+      return { savedSkills: next };
+    }),
+
+  cleanupHistoryByRetention: (days) => {
+    let removedCount = 0;
+    set((state) => {
+      const retentionDays = days ?? state.securityPolicy.historyRetentionDays;
+      const cutoff = Date.now() - retentionDays * 24 * 60 * 60 * 1000;
+      const kept = state.runs.filter(
+        (r) =>
+          r.pinned ||
+          r.status === 'running' ||
+          r.status === 'waiting_hitl' ||
+          r.status === 'paused' ||
+          r.startedAt >= cutoff
+      );
+      removedCount = state.runs.length - kept.length;
+      persistRuns(kept);
+      return {
+        runs: kept,
+        activeRunId:
+          state.activeRunId && kept.some((r) => r.id === state.activeRunId)
+            ? state.activeRunId
+            : null,
+      };
+    });
+    return removedCount;
+  },
+
   createSpace: (name, description) =>
     set((state) => {
-      const slug = name
-        .toLowerCase()
-        .replace(/[^a-z0-9]+/g, '-')
-        .replace(/^-|-$/g, '') || 'custom';
+      const cleanName = name.trim().slice(0, 24);
+      if (!cleanName) return state;
+      const slug =
+        cleanName
+          .toLowerCase()
+          .replace(/[^a-z0-9]+/g, '-')
+          .replace(/^-|-$/g, '')
+          .slice(0, 20) || 'custom';
       const newSpace: WorkspaceSpace = {
         id: `space-${slug}-${Date.now().toString(36)}`,
-        name: name.trim(),
+        name: cleanName,
         partition: `persist:${slug}`,
         description: description.trim() || 'Isolated browser session partition.',
         activeAccounts: [],
       };
+      const nextSpaces = [...state.spaces, newSpace];
+      safeSetStorage(SPACES_STORAGE_KEY, JSON.stringify(nextSpaces));
       safeSetStorage(SPACE_STORAGE_KEY, newSpace.id);
       return {
-        spaces: [...state.spaces, newSpace],
+        spaces: nextSpaces,
         activeSpaceId: newSpace.id,
+      };
+    }),
+
+  updateSpace: (spaceId, updates) =>
+    set((state) => {
+      const cleanName = updates.name.trim().slice(0, 24);
+      if (!cleanName) return state;
+      const nextSpaces = state.spaces.map((sp) =>
+        sp.id === spaceId
+          ? {
+              ...sp,
+              name: cleanName,
+              description:
+                updates.description !== undefined
+                  ? updates.description.trim() || sp.description
+                  : sp.description,
+            }
+          : sp
+      );
+      safeSetStorage(SPACES_STORAGE_KEY, JSON.stringify(nextSpaces));
+      return { spaces: nextSpaces };
+    }),
+
+  duplicateSpace: (spaceId) =>
+    set((state) => {
+      const source = state.spaces.find((sp) => sp.id === spaceId);
+      if (!source) return state;
+      const copyName = `${source.name.slice(0, 18)} copy`.slice(0, 24);
+      const slug =
+        copyName
+          .toLowerCase()
+          .replace(/[^a-z0-9]+/g, '-')
+          .replace(/^-|-$/g, '')
+          .slice(0, 20) || 'copy';
+      const clone: WorkspaceSpace = {
+        id: `space-${slug}-${Date.now().toString(36)}`,
+        name: copyName,
+        partition: `persist:${slug}-${Date.now().toString(36).slice(-3)}`,
+        description: source.description,
+        activeAccounts: [],
+      };
+      const nextSpaces = [...state.spaces, clone];
+      safeSetStorage(SPACES_STORAGE_KEY, JSON.stringify(nextSpaces));
+      safeSetStorage(SPACE_STORAGE_KEY, clone.id);
+      return {
+        spaces: nextSpaces,
+        activeSpaceId: clone.id,
+      };
+    }),
+
+  removeSpace: (spaceId) =>
+    set((state) => {
+      const isDefault = DEFAULT_SPACES.some((d) => d.id === spaceId);
+      if (isDefault) return state;
+      const nextSpaces = state.spaces.filter((s) => s.id !== spaceId);
+      const nextActive = state.activeSpaceId === spaceId ? 'space-default' : state.activeSpaceId;
+      safeSetStorage(SPACES_STORAGE_KEY, JSON.stringify(nextSpaces));
+      safeSetStorage(SPACE_STORAGE_KEY, nextActive);
+      return {
+        spaces: nextSpaces,
+        activeSpaceId: nextActive,
       };
     }),
 

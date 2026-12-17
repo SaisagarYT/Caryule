@@ -69,6 +69,23 @@
   padding: 5px 10px 6px;
 }
 
+.zen-tray-kicker {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  max-width: 100%;
+  white-space: nowrap;
+}
+
+.zen-space-name {
+  min-width: 0;
+  max-width: 160px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .zen-search-inner-card {
   padding: 12px 14px 10px;
   display: flex;

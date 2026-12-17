@@ -1541,6 +1541,10 @@
 .clean-space-pill {
   display: inline-flex;
   align-items: center;
+  max-width: 108px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   font-size: 0.65625rem;
   font-weight: 600;
   padding: 2px 7px;

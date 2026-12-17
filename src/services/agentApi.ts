@@ -24,6 +24,7 @@ export interface ExecuteGoalOptions {
   model?: AgentModel;
   forceBrowserExecution?: boolean;
   appendToRunId?: string;
+  skillId?: string;
   onRunStarted?: (run: TaskRun) => void;
   onRunCompleted?: (run: TaskRun) => void;
 }
@@ -395,9 +396,9 @@ const detectBlueprintsForGoal = (
       steps: [
         {
           phase: 'planner',
-          action: 'Check credential vault & session state',
-          toolName: 'infisical.checkAuth',
-          detail: 'Verify Infisical credential availability without exposing secret text.',
+          action: 'Check Local Browser Vault permission',
+          toolName: 'vault.checkPermission',
+          detail: 'Verify Local Vault credential permission for domain without exposing secrets to LLM.',
           durationMs: 360,
         },
         {
@@ -803,6 +804,14 @@ const finalizeRunIfDone = (runId: string, onCompleted?: (run: TaskRun) => void) 
 
   const allSteps = run.subTasks.flatMap((s) => s.steps);
   const recoveredSteps = allSteps.filter((st) => st.status === 'recovered').length;
+  const fullTokenCost = 650 + allSteps.length * 240;
+  const replayedFromSkill = Boolean(run.replayedSkillId);
+  const tokenBudgetUsed = replayedFromSkill
+    ? Math.max(140, Math.round(fullTokenCost * 0.14))
+    : fullTokenCost;
+  const tokensSaved = replayedFromSkill
+    ? Math.max(0, fullTokenCost - tokenBudgetUsed)
+    : Math.max(0, Math.round(allSteps.length * 95));
 
   const metrics: BenchmarkMetrics = {
     concurrentDurationMs,
@@ -811,8 +820,10 @@ const finalizeRunIfDone = (runId: string, onCompleted?: (run: TaskRun) => void) 
     speedupPercent,
     totalSteps: allSteps.length,
     recoveredSteps,
-    tokenBudgetUsed: 650 + allSteps.length * 240,
+    tokenBudgetUsed,
     tokenBudgetLimit: 16000,
+    tokensSaved,
+    replayedFromSkill,
   };
 
   const aggregatedResult = buildAggregatedResult(run);
@@ -947,6 +958,7 @@ const advanceSimulatedSubTask = (
       id: `step-${Date.now().toString(36)}-${ctrl.nextStepIndex}`,
       phase: stepTemplate.phase,
       action: stepTemplate.action,
+      humanCaption: stepTemplate.action,
       toolName: stepTemplate.toolName,
       mmid: stepTemplate.mmid,
       url: blueprint.targetUrl,
@@ -964,7 +976,7 @@ const advanceSimulatedSubTask = (
     }));
 
     advanceSimulatedSubTask(key, onCompleted);
-  }, stepTemplate.durationMs);
+  }, (useAgentStore.getState().runs.find((r) => r.id === runId)?.replayedSkillId ? Math.max(120, Math.round(stepTemplate.durationMs * 0.35)) : stepTemplate.durationMs));
 };
 
 const launchSubTaskControllers = (
@@ -1184,6 +1196,8 @@ export const executeGoal = async (
         recoveredSteps: 0,
         tokenBudgetUsed: 120,
         tokenBudgetLimit: 16000,
+        tokensSaved: 420,
+        replayedFromSkill: false,
       },
     };
     agentStore.upsertRun(navRun);
@@ -1257,6 +1271,16 @@ export const executeGoal = async (
     return qaRun;
   }
 
+  // Detect matching Local Skill for 0/low-token fast replay
+  const normalizedGoal = goal.toLowerCase();
+  const matchedSkill = options.skillId
+    ? agentStore.savedSkills.find((s) => s.id === options.skillId)
+    : agentStore.savedSkills.find(
+        (s) =>
+          s.goalTemplate.toLowerCase() === normalizedGoal ||
+          normalizedGoal.includes(s.name.toLowerCase())
+      );
+
   // Simulation path: Automatic AI-Planned Concurrent + Staged Execution (Core Carule Novelty)
   const blueprints = detectBlueprintsForGoal(goal);
   const stages = [...new Set(blueprints.map((b) => b.stage || 1))].sort((a, b) => a - b);
@@ -1276,7 +1300,9 @@ export const executeGoal = async (
       phase: isInitialStage ? 'planner' : 'paused',
       progress: isInitialStage ? 8 : 0,
       steps: [],
-      currentAction: isInitialStage
+      currentAction: matchedSkill
+        ? `Replaying local skill "${matchedSkill.name}"...`
+        : isInitialStage
         ? 'Initializing isolated BrowserContext...'
         : `Queued for Stage ${stg} (waiting for Stage ${stg - 1} handoff)`,
       startedAt,
@@ -1288,11 +1314,14 @@ export const executeGoal = async (
     id: runId,
     goal,
     intent: 'multi_task_web',
-    intentReason:
-      stages.length > 1
-        ? `Supervisor auto-planned ${stages.length} coordinated stages across ${blueprints.length} websites (Parallel + Sequential Handoff).`
-        : classification.reason,
+    intentReason: matchedSkill
+      ? `Replayed cached local skill "${matchedSkill.name}" (fast deterministic path, ~86% fewer tokens).`
+      : stages.length > 1
+      ? `Supervisor auto-planned ${stages.length} coordinated stages across ${blueprints.length} websites (Parallel + Sequential Handoff).`
+      : classification.reason,
     topology: stages.length > 1 ? 'coordinated' : 'parallel',
+    replayedSkillId: matchedSkill?.id,
+    replayedSkillName: matchedSkill?.name,
     model,
     spaceId: agentStore.activeSpaceId,
     status: 'running',
@@ -1300,6 +1329,10 @@ export const executeGoal = async (
     createdAt: nowTimeLabel(),
     startedAt,
   };
+
+  if (matchedSkill) {
+    agentStore.markSkillReplayed(matchedSkill.id);
+  }
 
   agentStore.upsertRun(multiRun);
   options.onRunStarted?.(multiRun);

@@ -320,8 +320,12 @@ export const MultiBrowserPage: React.FC = () => {
                   {activeRun.subTasks.length > 1 && (
                     <div className="saas-tray ex-orchestrator-tray" ref={orchestratorRef}>
                       <div className="saas-tray-header">
-                        <span className="saas-kicker saas-metric-num">
-                          Orchestrator Agent · {activeSpace.name} · {activeRun.subTasks.length} workers
+                        <span className="saas-kicker saas-metric-num ex-orchestrator-kicker">
+                          <span>Orchestrator Agent ·</span>
+                          <span className="ex-space-name" title={activeSpace.name}>
+                            {activeSpace.name}
+                          </span>
+                          <span>· {activeRun.subTasks.length} workers</span>
                         </span>
                       </div>
                       <div className="saas-tray-card ex-orchestrator-goal-card">

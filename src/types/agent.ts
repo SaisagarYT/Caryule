@@ -26,10 +26,12 @@ export interface TaskStep {
   id: string;
   phase: 'planner' | 'browser' | 'critique' | 'recovery';
   action: string;
+  humanCaption?: string;
   toolName: string;
   mmid?: string;
   url?: string;
   detail: string;
+  frameDataUrl?: string;
   status: 'running' | 'verified' | 'recovered' | 'blocked' | 'failed';
   durationMs: number;
   timestamp: string;
@@ -49,6 +51,8 @@ export interface SubTask {
   progress: number;
   steps: TaskStep[];
   currentAction: string;
+  frameDataUrl?: string;
+  favicon?: string;
   startedAt: number;
   finishedAt?: number;
   sequentialEstimateMs: number;
@@ -115,6 +119,8 @@ export interface BenchmarkMetrics {
   recoveredSteps: number;
   tokenBudgetUsed: number;
   tokenBudgetLimit: number;
+  tokensSaved: number;
+  replayedFromSkill?: boolean;
 }
 
 export type ExecutionTopology = 'separate' | 'parallel' | 'coordinated';
@@ -127,6 +133,8 @@ export interface TaskRun {
   intent: IntentRoute;
   intentReason: string;
   topology?: ExecutionTopology;
+  replayedSkillId?: string;
+  replayedSkillName?: string;
   model: AgentModel;
   spaceId: string;
   status: TaskRunStatus;
@@ -156,11 +164,39 @@ export interface KnowledgeItem {
   runId?: string;
 }
 
+export type VaultPermission = 'ask' | 'allow_space' | 'block';
+
+export interface VaultCredential {
+  id: string;
+  domain: string;
+  username: string;
+  spaceId: string;
+  permission: VaultPermission;
+  updatedAt: string;
+}
+
+export interface SavedSkill {
+  id: string;
+  name: string;
+  domain: string;
+  targetUrl: string;
+  goalTemplate: string;
+  stepsCount: number;
+  estimatedTokensSaved: number;
+  runCount: number;
+  lastRunAt?: string;
+  createdAt: string;
+}
+
 export interface SecurityPolicySettings {
   ssrfGuard: boolean;
   hitlMode: 'always_mutations' | 'payments_and_submits' | 'minimal';
-  infisicalConnected: boolean;
+  localVaultEnabled: boolean;
   allowLoopbackDev: boolean;
+  askWhenStuck: boolean;
+  tidyUpTabs: boolean;
+  showWorkingBanner: boolean;
+  historyRetentionDays: 7 | 30 | 90;
 }
 
 export type ExecutionMode = 'simulation' | 'live';

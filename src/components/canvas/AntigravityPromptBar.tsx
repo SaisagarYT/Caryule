@@ -1,6 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  ChevronDown,
   Folder,
   Globe,
   Mic,
@@ -14,6 +13,7 @@ import { useAgentStore } from '../../store/useAgentStore';
 import { useVoiceDictation } from '../../hooks/useVoiceDictation';
 import { SaaSComposer } from '../common/SaaSComposer';
 import { ModelSelector } from '../common/ModelSelector';
+import { SaaSSelect } from '../common/SaaSSelect';
 import type { ExecutionMode, SecurityPolicySettings } from '../../types/agent';
 
 interface AntigravityPromptBarProps {
@@ -107,10 +107,6 @@ export const AntigravityPromptBar: React.FC<AntigravityPromptBarProps> = ({
   });
 
   const activeSpace = spaces.find((s) => s.id === activeSpaceId) || spaces[0];
-  const activeRuntimeLabel =
-    RUNTIME_CHOICES.find((r) => r.id === executionMode)?.label || 'Simulated Browser';
-  const activeGuardrailLabel =
-    GUARDRAIL_CHOICES.find((g) => g.id === securityPolicy.hitlMode)?.label || 'Guarded';
 
   const paletteItems = useMemo(() => {
     if (paletteMode === 'workflow') return WORKFLOW_ACTIONS;
@@ -214,41 +210,25 @@ export const AntigravityPromptBar: React.FC<AntigravityPromptBarProps> = ({
 
   const topTrayNode = (
     <>
-      <label className="saas-select-wrap is-tray" title="Execution Environment">
-        <Monitor size={12} className="text-[var(--text-3)]" />
-        <span className="saas-select-display">{activeRuntimeLabel}</span>
-        <ChevronDown size={11} className="saas-select-chevron" aria-hidden="true" />
-        <select
-          aria-label="Execution environment"
-          className="saas-native-select-overlay"
-          value={executionMode}
-          onChange={(e) => setExecutionMode(e.target.value as ExecutionMode)}
-        >
-          {RUNTIME_CHOICES.map((rt) => (
-            <option key={rt.id} value={rt.id}>
-              {rt.label}
-            </option>
-          ))}
-        </select>
-      </label>
+      <SaaSSelect
+        variant="tray"
+        ariaLabel="Execution environment"
+        title="Execution Environment"
+        icon={<Monitor size={12} />}
+        value={executionMode}
+        onChange={(v) => setExecutionMode(v as ExecutionMode)}
+        options={RUNTIME_CHOICES.map((rt) => ({ value: rt.id, label: rt.label }))}
+      />
 
-      <label className="saas-select-wrap is-tray" title="Workspace Space Partition">
-        <Folder size={12} className="text-[var(--text-3)]" />
-        <span className="saas-select-display">{activeSpace.name}</span>
-        <ChevronDown size={11} className="saas-select-chevron" aria-hidden="true" />
-        <select
-          aria-label="Workspace space"
-          className="saas-native-select-overlay"
-          value={activeSpace.id}
-          onChange={(e) => setActiveSpace(e.target.value)}
-        >
-          {spaces.map((sp) => (
-            <option key={sp.id} value={sp.id}>
-              {sp.name}
-            </option>
-          ))}
-        </select>
-      </label>
+      <SaaSSelect
+        variant="tray"
+        ariaLabel="Workspace space"
+        title="Workspace Space Partition"
+        icon={<Folder size={12} />}
+        value={activeSpace.id}
+        onChange={setActiveSpace}
+        options={spaces.map((sp) => ({ value: sp.id, label: sp.name }))}
+      />
     </>
   );
 
@@ -305,27 +285,20 @@ export const AntigravityPromptBar: React.FC<AntigravityPromptBarProps> = ({
         }
         rightTools={
           <>
-            <label className="saas-select-wrap" title="Approval Guardrail Policy">
-              <Shield size={12} className="text-[var(--text-2)]" />
-              <span className="saas-select-display">{activeGuardrailLabel}</span>
-              <ChevronDown size={11} className="saas-select-chevron" aria-hidden="true" />
-              <select
-                aria-label="Guardrail policy"
-                className="saas-native-select-overlay"
-                value={securityPolicy.hitlMode}
-                onChange={(e) =>
-                  updateSecurityPolicy({
-                    hitlMode: e.target.value as SecurityPolicySettings['hitlMode'],
-                  })
-                }
-              >
-                {GUARDRAIL_CHOICES.map((g) => (
-                  <option key={g.id} value={g.id}>
-                    {g.label}
-                  </option>
-                ))}
-              </select>
-            </label>
+            <SaaSSelect
+              variant="pill"
+              align="end"
+              ariaLabel="Guardrail policy"
+              title="Approval Guardrail Policy"
+              icon={<Shield size={12} />}
+              value={securityPolicy.hitlMode}
+              onChange={(v) =>
+                updateSecurityPolicy({
+                  hitlMode: v as SecurityPolicySettings['hitlMode'],
+                })
+              }
+              options={GUARDRAIL_CHOICES.map((g) => ({ value: g.id, label: g.label }))}
+            />
 
             {speechSupported && (
               <button
