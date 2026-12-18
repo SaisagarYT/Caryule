@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Pencil, Pin, Plus, RotateCw, Search, Trash2, Undo2, X } from 'lucide-react';
+import { Pencil, Pin, Plus, RotateCw, Search, Trash2, Undo2, X, Zap } from 'lucide-react';
 import type { TaskRun } from '../../types/agent';
 
 interface RunsDrawerProps {
@@ -16,7 +16,7 @@ interface RunsDrawerProps {
   onCloseDrawer: () => void;
 }
 
-type RunFilter = 'all' | 'live' | 'done';
+type RunFilter = 'all' | 'live' | 'attention' | 'done';
 
 const formatRelativeTime = (startedAt: number): string => {
   const diffSec = Math.max(0, Math.floor((Date.now() - startedAt) / 1000));
@@ -30,6 +30,11 @@ const formatRelativeTime = (startedAt: number): string => {
 
 const isRunActive = (run: TaskRun): boolean =>
   run.status === 'running' || run.status === 'waiting_hitl' || run.status === 'paused';
+
+const runNeedsLook = (run: TaskRun): boolean =>
+  run.status === 'waiting_hitl' ||
+  run.status === 'paused' ||
+  run.subTasks.some((s) => s.phase === 'waiting_hitl' || s.phase === 'paused');
 
 const isToday = (ts: number): boolean => {
   const d = new Date(ts);
@@ -103,6 +108,15 @@ export const RunsDrawer: React.FC<RunsDrawerProps> = ({
   }, [onCloseDrawer, renamingId]);
 
   const liveRunsCount = useMemo(() => runs.filter(isRunActive).length, [runs]);
+  const needsLookCount = useMemo(() => runs.filter(runNeedsLook).length, [runs]);
+  const totalTokensSaved = useMemo(
+    () => runs.reduce((acc, r) => acc + (r.metrics?.tokensSaved || 0), 0),
+    [runs]
+  );
+  const replayedCount = useMemo(
+    () => runs.filter((r) => Boolean(r.metrics?.replayedFromSkill)).length,
+    [runs]
+  );
   const clearableCount = useMemo(
     () => runs.filter((r) => !isRunActive(r) && !r.pinned).length,
     [runs]
@@ -113,6 +127,7 @@ export const RunsDrawer: React.FC<RunsDrawerProps> = ({
     return runs.filter((run) => {
       const live = isRunActive(run);
       if (filter === 'live' && !live) return false;
+      if (filter === 'attention' && !runNeedsLook(run)) return false;
       if (filter === 'done' && live) return false;
       if (!q) return true;
       const title = (run.customTitle || run.goal).toLowerCase();
@@ -320,6 +335,24 @@ export const RunsDrawer: React.FC<RunsDrawerProps> = ({
         </button>
       </div>
 
+      {runs.length > 0 && (
+        <div className="ex-runs-savings-strip" aria-label="Local token savings">
+          <span className="ex-runs-savings-label">
+            <Zap size={12} className="shrink-0" aria-hidden="true" />
+            <span className="saas-metric-num">
+              {totalTokensSaved > 0
+                ? `${totalTokensSaved.toLocaleString()} tokens saved`
+                : 'Local history ready'}
+            </span>
+          </span>
+          {replayedCount > 0 && (
+            <span className="ex-runs-savings-pill saas-metric-num">
+              {replayedCount} skill {replayedCount === 1 ? 'replay' : 'replays'}
+            </span>
+          )}
+        </div>
+      )}
+
       {showFilterChrome && (
         <>
           <div className="ex-runs-search-wrap">
@@ -364,6 +397,14 @@ export const RunsDrawer: React.FC<RunsDrawerProps> = ({
               onClick={() => setFilter('live')}
             >
               Live{liveRunsCount > 0 ? ` (${liveRunsCount})` : ''}
+            </button>
+            <button
+              type="button"
+              className={`saas-segmented-btn ${filter === 'attention' ? 'is-active' : ''}`}
+              aria-pressed={filter === 'attention'}
+              onClick={() => setFilter('attention')}
+            >
+              Needs look{needsLookCount > 0 ? ` (${needsLookCount})` : ''}
             </button>
             <button
               type="button"

@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Camera, Mic, Search, Sparkles } from 'lucide-react';
+import { Camera, Cpu, Mic, Search } from 'lucide-react';
 import { useBrowserStore } from '../../store/useBrowserStore';
 import { useAgentStore } from '../../store/useAgentStore';
 import { useVoiceDictation } from '../../hooks/useVoiceDictation';
@@ -158,7 +158,7 @@ export const ZenCenter: React.FC = () => {
                   className="saas-chip"
                   onClick={handleAskCopilot}
                 >
-                  <Sparkles size={12} strokeWidth={2} />
+                  <Cpu size={12} strokeWidth={2} />
                   <span>Open AI Copilot</span>
                 </button>
               </div>

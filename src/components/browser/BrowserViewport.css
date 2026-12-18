@@ -29,7 +29,7 @@
 }
 
 .browser-frame.has-chat-open .browser-canvas {
-  margin-right: 8px; /* Lining between canvas and sliding chat card */
+  margin-right: 0; /* Seam spacing owned by .ai-chat-sidebar-wrapper */
 }
 
 /* Top Chrome Zone: Navigation Pod, Search Bar & Dynamic Island (Never covered by webview) */

@@ -1,0 +1,119 @@
+.md-root {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: 0.8125rem;
+  line-height: 1.55;
+  color: var(--text);
+  word-break: break-word;
+}
+
+.md-para {
+  margin: 0;
+}
+
+.md-heading {
+  font-weight: 600;
+  color: var(--text);
+  letter-spacing: -0.01em;
+  margin-top: 4px;
+}
+
+.md-h1 {
+  font-size: 0.96875rem;
+}
+
+.md-h2 {
+  font-size: 0.90625rem;
+}
+
+.md-h3,
+.md-h4 {
+  font-size: 0.84375rem;
+}
+
+.md-list {
+  margin: 0;
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.md-ol {
+  list-style-type: decimal;
+}
+
+.md-list:not(.md-ol) {
+  list-style-type: disc;
+}
+
+.md-inline-code {
+  padding: 1px 5px;
+  border-radius: 5px;
+  background-color: var(--surface-2);
+  border: 1px solid var(--chrome-border);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 0.75rem;
+}
+
+.md-code-block {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background-color: var(--surface-2);
+  border: 1px solid var(--chrome-border);
+  overflow-x: auto;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 0.75rem;
+}
+
+.md-table-wrap {
+  width: 100%;
+  overflow-x: auto;
+  border-radius: 10px;
+  border: 1px solid var(--chrome-border);
+  background-color: var(--surface);
+}
+
+.md-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.75rem;
+}
+
+.md-table th,
+.md-table td {
+  padding: 7px 10px;
+  text-align: left;
+  border-bottom: 1px solid var(--chrome-border);
+  vertical-align: top;
+  word-break: normal;
+}
+
+.md-table td:first-child {
+  white-space: nowrap;
+}
+
+.md-table th {
+  background-color: var(--surface-2);
+  font-weight: 600;
+  color: var(--text);
+  white-space: nowrap;
+}
+
+.md-table tr:last-child td {
+  border-bottom: none;
+}
+
+.md-hr {
+  border: none;
+  border-top: 1px solid var(--chrome-border);
+  margin: 4px 0;
+}
+
+.md-link {
+  color: var(--text);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}

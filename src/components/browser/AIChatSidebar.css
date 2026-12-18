@@ -6,18 +6,56 @@
   position: relative;
   height: 100%;
   display: flex;
-  flex-direction: column;
+  flex-direction: row;
+  align-items: stretch;
   flex-shrink: 0;
-  overflow: hidden;
+  overflow: visible;
   box-sizing: border-box;
   z-index: 50;
-  padding: 10px 10px 10px 0;
+  padding: var(--lining-size, 10px) var(--lining-size, 10px) var(--lining-size, 10px) 6px;
+}
+
+.ai-sidebar-resize-handle {
+  position: absolute;
+  left: -2px;
+  top: var(--lining-size, 10px);
+  bottom: var(--lining-size, 10px);
+  width: 10px;
+  cursor: col-resize;
+  z-index: 60;
+  touch-action: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.ai-sidebar-resize-handle::after {
+  content: '';
+  width: 2px;
+  height: 36px;
+  border-radius: 999px;
+  background-color: transparent;
+  transition: background-color 0.15s ease, height 0.15s ease;
+}
+
+.ai-sidebar-resize-handle:hover::after,
+.ai-sidebar-resize-handle.is-dragging::after {
+  height: 56px;
+  background-color: var(--line-strong);
+}
+
+.ai-sidebar-drag-overlay {
+  position: fixed;
+  inset: 0;
+  cursor: col-resize;
+  z-index: 9999;
 }
 
 /* Main Clean Card (Docked sibling panel — hairline border separation without modal drop shadow) */
 .ai-chat-sidebar-card.clean-chat-theme {
-  width: clamp(290px, 34vw, 380px);
+  width: 340px;
   min-width: 280px;
+  max-width: 680px;
   height: 100%;
   background-color: var(--surface);
   border-radius: var(--r-card, 16px);
@@ -805,8 +843,7 @@
   stroke: var(--attention);
 }
 
-.bot-state-pupil,
-.bot-state-sparkle {
+.bot-state-pupil {
   fill: var(--attention) !important;
   stroke: none !important;
 }
@@ -828,27 +865,6 @@
   }
   50% {
     transform: scale(1.12);
-    opacity: 1;
-  }
-}
-
-.bot-state-icon-container.is-running .bot-state-sparkle {
-  transform-origin: 19px 4px;
-}
-
-@media (prefers-reduced-motion: no-preference) {
-  .bot-state-icon-container.is-running .bot-state-sparkle {
-    animation: botSparkleTwinkle 2.4s ease-in-out infinite;
-  }
-}
-
-@keyframes botSparkleTwinkle {
-  0%, 100% {
-    transform: scale(0.85);
-    opacity: 0.7;
-  }
-  50% {
-    transform: scale(1.2);
     opacity: 1;
   }
 }
@@ -1196,13 +1212,16 @@
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  min-block-size: 26px;
-  padding: 3px 8px;
+  height: 28px;
+  min-block-size: 28px;
+  padding: 0 9px;
   background-color: var(--surface-3);
   border: 1px solid var(--chrome-border);
-  border-radius: var(--r-md, 8px);
-  font-size: 0.6875rem;
+  border-radius: var(--r-circle, 999px);
+  font-size: 0.71875rem;
   font-weight: 500;
+  white-space: nowrap;
+  flex-shrink: 0;
   color: var(--text-2);
   cursor: pointer;
   transition: all 0.15s ease;

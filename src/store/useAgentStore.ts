@@ -20,6 +20,7 @@ const SPACE_STORAGE_KEY = 'carule-active-space';
 const SPACES_STORAGE_KEY = 'carule-spaces-list';
 const SECURITY_STORAGE_KEY = 'carule-security-policy';
 const MODE_STORAGE_KEY = 'carule-execution-mode';
+const MODE_MIGRATION_KEY = 'carule-execution-mode-v2';
 const BACKEND_URL_KEY = 'carule-backend-url';
 const RUNS_STORAGE_KEY = 'carule-orchestrator-runs';
 const VAULT_STORAGE_KEY = 'carule-local-vault';
@@ -113,7 +114,7 @@ const SEED_RUN: TaskRun = {
       id: 'sub-seed-1',
       title: 'Inspect open issues & priority labels',
       targetApp: 'GitHub',
-      targetUrl: 'https://github.com/issues',
+      targetUrl: 'https://github.com/explore',
       contextId: 'ctx-1',
       spaceId: 'space-work',
       phase: 'completed',
@@ -124,7 +125,7 @@ const SEED_RUN: TaskRun = {
       sequentialEstimateMs: 3700,
       extractedSummary: '3 high-priority frontend/IPC issues queued for this sprint.',
       extractedFields: { Source: 'GitHub Issues', Items: '3 open issues', State: 'Verified' },
-      citations: [{ label: 'GitHub Issues', url: 'https://github.com/issues' }],
+      citations: [{ label: 'GitHub Explore', url: 'https://github.com/explore' }],
       steps: [
         {
           id: 'step-s1-1',
@@ -266,7 +267,7 @@ const SEED_RUN: TaskRun = {
       id: 'sub-seed-4',
       title: 'Cross-reference Browser Isolation spec',
       targetApp: 'Wikipedia',
-      targetUrl: 'carule://search?q=Playwright+browser+context+isolation',
+      targetUrl: 'https://en.wikipedia.org/w/index.php?search=Browser+isolation',
       contextId: 'ctx-4',
       spaceId: 'space-research',
       phase: 'completed',
@@ -280,7 +281,7 @@ const SEED_RUN: TaskRun = {
       citations: [
         {
           label: 'Context Isolation Reference',
-          url: 'carule://search?q=Playwright+browser+context+isolation',
+          url: 'https://en.wikipedia.org/w/index.php?search=Browser+isolation',
         },
       ],
       steps: [
@@ -300,7 +301,7 @@ const SEED_RUN: TaskRun = {
           action: 'Extract isolation guidelines',
           toolName: 'dom.extract',
           mmid: '#8',
-          url: 'carule://search?q=Playwright+browser+context+isolation',
+          url: 'https://en.wikipedia.org/w/index.php?search=Browser+isolation',
           detail: 'Collected storage-partitioning constraints and worker limits.',
           status: 'verified',
           durationMs: 2210,
@@ -396,7 +397,7 @@ const SEED_SKILLS: SavedSkill[] = [
     id: 'skill-sprint-sync',
     name: 'Sync Sprint GitHub Issues & Sheet',
     domain: 'github.com',
-    targetUrl: 'https://github.com/issues',
+    targetUrl: 'https://github.com/explore',
     goalTemplate: 'Check GitHub issues and update sprint sheet',
     stepsCount: 6,
     estimatedTokensSaved: 2150,
@@ -482,7 +483,7 @@ export interface AgentStoreState {
   setSelectedElementTarget: (target: AgentTargetElement | null) => void;
   addKnowledgeItem: (item: KnowledgeItem) => void;
   removeKnowledgeItem: (id: string) => void;
-  addVaultCredential: (entry: Omit<VaultCredential, 'id' | 'updatedAt'>) => void;
+  addVaultCredential: (entry: Omit<VaultCredential, 'id' | 'updatedAt'> & { id?: string }) => string;
   updateVaultPermission: (id: string, permission: VaultPermission) => void;
   removeVaultCredential: (id: string) => void;
   saveRunAsSkill: (run: TaskRun, customName?: string) => SavedSkill;
@@ -506,10 +507,20 @@ export interface AgentStoreState {
   renameRun: (runId: string, customTitle: string) => void;
   clearCompletedRuns: () => void;
   clearRuns: () => void;
+  hydrateFromBackend: () => Promise<void>;
 }
 
 const persistRuns = (runs: TaskRun[]) => {
-  safeSetStorage(RUNS_STORAGE_KEY, JSON.stringify(runs.slice(0, 40)));
+  // Keep localStorage lightweight; full run/step payloads live in SQLite (carule.db)
+  const compact = runs.slice(0, 25).map((r) => ({
+    ...r,
+    subTasks: r.subTasks.map((s) => ({
+      ...s,
+      frameDataUrl: undefined,
+      steps: s.steps.slice(-4),
+    })),
+  }));
+  safeSetStorage(RUNS_STORAGE_KEY, JSON.stringify(compact));
 };
 
 const loadStoredRuns = (): TaskRun[] => {
@@ -553,7 +564,10 @@ export const useAgentStore = create<AgentStoreState>((set) => ({
   spaces: loadStoredSpaces(),
   activeSpaceId: safeGetStorage(SPACE_STORAGE_KEY) || 'space-default',
   securityPolicy: loadSecurityPolicy(),
-  executionMode: (safeGetStorage(MODE_STORAGE_KEY) as ExecutionMode) || 'simulation',
+  executionMode: (() => {
+    safeSetStorage(MODE_STORAGE_KEY, 'live');
+    return 'live' as ExecutionMode;
+  })(),
   backendUrl: safeGetStorage(BACKEND_URL_KEY) || 'http://localhost:8000',
   tabChats: {},
 
@@ -568,7 +582,7 @@ export const useAgentStore = create<AgentStoreState>((set) => ({
       persistRuns(next);
       return {
         runs: next,
-        activeRunId: run.id,
+        activeRunId: state.activeRunId,
       };
     }),
 
@@ -640,19 +654,22 @@ export const useAgentStore = create<AgentStoreState>((set) => ({
       knowledgeItems: state.knowledgeItems.filter((k) => k.id !== id),
     })),
 
-  addVaultCredential: (entry) =>
+  addVaultCredential: (entry) => {
+    const id = entry.id || `vault-${Date.now().toString(36)}`;
     set((state) => {
       const next: VaultCredential[] = [
         {
           ...entry,
-          id: `vault-${Date.now().toString(36)}`,
+          id,
           updatedAt: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
         },
         ...state.vaultCredentials,
       ];
       safeSetStorage(VAULT_STORAGE_KEY, JSON.stringify(next));
       return { vaultCredentials: next };
-    }),
+    });
+    return id;
+  },
 
   updateVaultPermission: (id, permission) =>
     set((state) => {
@@ -669,12 +686,16 @@ export const useAgentStore = create<AgentStoreState>((set) => ({
       return { vaultCredentials: next };
     }),
 
-  removeVaultCredential: (id) =>
+  removeVaultCredential: (id) => {
+    if (typeof window !== 'undefined' && window.electronAPI?.vault?.remove) {
+      void window.electronAPI.vault.remove(id).catch(() => {});
+    }
     set((state) => {
       const next = state.vaultCredentials.filter((c) => c.id !== id);
       safeSetStorage(VAULT_STORAGE_KEY, JSON.stringify(next));
       return { vaultCredentials: next };
-    }),
+    });
+  },
 
   saveRunAsSkill: (run, customName) => {
     const primary = run.subTasks[0];
@@ -707,6 +728,28 @@ export const useAgentStore = create<AgentStoreState>((set) => ({
       safeSetStorage(SKILLS_STORAGE_KEY, JSON.stringify(next));
       return { savedSkills: next };
     });
+
+    // Also persist to Port 8000 SQLite skill cache when in live mode
+    const { executionMode, backendUrl } = useAgentStore.getState();
+    if (executionMode === 'live' && typeof fetch !== 'undefined') {
+      void fetch(`${backendUrl}/api/skills`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          id: created.id,
+          name: created.name,
+          goalPattern: created.goalTemplate,
+          subTasks: run.subTasks.map((st) => ({
+            title: st.title,
+            targetUrl: st.targetUrl,
+            sensitiveAction: false,
+          })),
+        }),
+      }).catch(() => {
+        // Offline / server not running; localStorage copy is still saved
+      });
+    }
+
     return created;
   },
 
@@ -728,15 +771,33 @@ export const useAgentStore = create<AgentStoreState>((set) => ({
       safeSetStorage(SKILLS_STORAGE_KEY, JSON.stringify(next));
       return { savedSkills: next };
     });
+    const { backendUrl } = useAgentStore.getState();
+    if (typeof fetch !== 'undefined') {
+      void fetch(`${backendUrl}/api/skills`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          id: created.id,
+          name: created.name,
+          goalPattern: created.goalTemplate,
+          subTasks: [{ title: created.name, targetUrl: created.targetUrl, sensitiveAction: false }],
+        }),
+      }).catch(() => {});
+    }
     return created;
   },
 
-  removeSkill: (id) =>
+  removeSkill: (id) => {
     set((state) => {
       const next = state.savedSkills.filter((s) => s.id !== id);
       safeSetStorage(SKILLS_STORAGE_KEY, JSON.stringify(next));
       return { savedSkills: next };
-    }),
+    });
+    const { backendUrl } = useAgentStore.getState();
+    if (typeof fetch !== 'undefined') {
+      void fetch(`${backendUrl}/api/skills/${encodeURIComponent(id)}`, { method: 'DELETE' }).catch(() => {});
+    }
+  },
 
   markSkillReplayed: (id) =>
     set((state) => {
@@ -755,17 +816,20 @@ export const useAgentStore = create<AgentStoreState>((set) => ({
 
   cleanupHistoryByRetention: (days) => {
     let removedCount = 0;
+    const removedIds: string[] = [];
     set((state) => {
       const retentionDays = days ?? state.securityPolicy.historyRetentionDays;
       const cutoff = Date.now() - retentionDays * 24 * 60 * 60 * 1000;
-      const kept = state.runs.filter(
-        (r) =>
+      const kept = state.runs.filter((r) => {
+        const keep =
           r.pinned ||
           r.status === 'running' ||
           r.status === 'waiting_hitl' ||
           r.status === 'paused' ||
-          r.startedAt >= cutoff
-      );
+          r.startedAt >= cutoff;
+        if (!keep) removedIds.push(r.id);
+        return keep;
+      });
       removedCount = state.runs.length - kept.length;
       persistRuns(kept);
       return {
@@ -776,6 +840,14 @@ export const useAgentStore = create<AgentStoreState>((set) => ({
             : null,
       };
     });
+    if (removedIds.length > 0 && typeof fetch !== 'undefined') {
+      const { backendUrl } = useAgentStore.getState();
+      void fetch(`${backendUrl}/api/runs/delete`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ids: removedIds }),
+      }).catch(() => {});
+    }
     return removedCount;
   },
 
@@ -960,7 +1032,7 @@ export const useAgentStore = create<AgentStoreState>((set) => ({
       return { runs: next };
     }),
 
-  clearCompletedRuns: () =>
+  clearCompletedRuns: () => {
     set((state) => {
       const remaining = state.runs.filter(
         (r) =>
@@ -975,10 +1047,151 @@ export const useAgentStore = create<AgentStoreState>((set) => ({
         runs: remaining,
         activeRunId: stillActive ? state.activeRunId : null,
       };
-    }),
+    });
+    if (typeof fetch !== 'undefined') {
+      const { backendUrl } = useAgentStore.getState();
+      void fetch(`${backendUrl}/api/runs/clear-completed`, { method: 'POST' }).catch(() => {});
+    }
+  },
 
   clearRuns: () => {
+    const allIds = useAgentStore.getState().runs.map((r) => r.id);
     persistRuns([]);
     set({ runs: [], activeRunId: null, pendingHitl: [], obstacles: [], tabChats: {} });
+    if (allIds.length > 0 && typeof fetch !== 'undefined') {
+      const { backendUrl } = useAgentStore.getState();
+      void fetch(`${backendUrl}/api/runs/delete`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ids: allIds }),
+      }).catch(() => {});
+    }
+  },
+
+  hydrateFromBackend: async () => {
+    if (typeof fetch === 'undefined') return;
+    const { backendUrl } = useAgentStore.getState();
+    try {
+      const [runsRes, skillsRes] = await Promise.all([
+        fetch(`${backendUrl}/api/runs`).catch(() => null),
+        fetch(`${backendUrl}/api/skills`).catch(() => null),
+      ]);
+
+      if (runsRes?.ok) {
+        const runsData = await runsRes.json();
+        const dbRuns = Array.isArray(runsData?.runs) ? runsData.runs : [];
+        if (dbRuns.length > 0) {
+          set((state) => {
+            const byId = new Map<string, TaskRun>();
+            for (const r of state.runs) byId.set(r.id, r);
+            for (const dr of dbRuns) {
+              const existing = byId.get(dr.id);
+              const startedMs = Date.parse(dr.createdAt) || Date.now();
+              const mapped: TaskRun = existing
+                ? { ...existing, status: dr.status || existing.status }
+                : {
+                    id: dr.id,
+                    goal: dr.goal || '',
+                    intent: 'multi_task_web',
+                    intentReason: 'Loaded from local SQLite history.',
+                    model: 'llama-3.3-70b' as TaskRun['model'],
+                    spaceId: state.activeSpaceId,
+                    status: dr.status || 'completed',
+                    replayedSkillName: dr.replayedFromSkill || undefined,
+                    createdAt: new Date(startedMs).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+                    startedAt: startedMs,
+                    subTasks: Array.isArray(dr.subTasks)
+                      ? dr.subTasks.map((s: any, idx: number) => ({
+                          id: s.id,
+                          title: s.title,
+                          targetApp: (() => {
+                            try {
+                              return new URL(s.targetUrl).hostname.replace(/^www\./, '');
+                            } catch {
+                              return 'web';
+                            }
+                          })(),
+                          targetUrl: s.targetUrl || 'https://www.google.com',
+                          contextId: s.contextId || `ctx-${idx + 1}`,
+                          spaceId: state.activeSpaceId,
+                          stage: 1,
+                          phase: s.phase || 'completed',
+                          progress: s.progress ?? 100,
+                          steps: Array.isArray(s.steps)
+                            ? s.steps.map((st: any, sIdx: number) => ({
+                                id: `${s.id}-step-${sIdx}`,
+                                phase: st.phase || 'browser',
+                                action: st.action || '',
+                                detail: st.detail || '',
+                                timestamp: st.created_at || '',
+                              }))
+                            : [],
+                          currentAction: s.summary || 'Completed',
+                          extractedSummary: s.summary || undefined,
+                          startedAt: startedMs,
+                        }))
+                      : [],
+                    aggregatedResult: dr.aggregatedSummary
+                      ? {
+                          summary: dr.aggregatedSummary,
+                          bullets: [],
+                          citations: [],
+                          markdown: dr.aggregatedSummary,
+                        }
+                      : undefined,
+                  };
+              byId.set(dr.id, mapped);
+            }
+            const merged = Array.from(byId.values()).sort((a, b) => b.startedAt - a.startedAt);
+            persistRuns(merged);
+            return { runs: merged };
+          });
+        }
+      }
+
+      if (skillsRes?.ok) {
+        const skillsData = await skillsRes.json();
+        const dbSkills = Array.isArray(skillsData?.skills) ? skillsData.skills : [];
+        if (dbSkills.length > 0) {
+          set((state) => {
+            const byId = new Map<string, SavedSkill>();
+            for (const s of state.savedSkills) byId.set(s.id, s);
+            for (const ds of dbSkills) {
+              const firstUrl = ds.subTasks?.[0]?.targetUrl || 'https://www.google.com';
+              let domain = 'web';
+              try {
+                domain = new URL(firstUrl).hostname.replace(/^www\./, '');
+              } catch {
+                // fallback
+              }
+              byId.set(ds.id, {
+                id: ds.id,
+                name: ds.name,
+                domain,
+                targetUrl: firstUrl,
+                goalTemplate: ds.goal_pattern,
+                stepsCount: Array.isArray(ds.subTasks) ? ds.subTasks.length : 1,
+                estimatedTokensSaved: 1650,
+                runCount: Number(ds.use_count || 0),
+                createdAt: ds.created_at
+                  ? new Date(ds.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+                  : '',
+              });
+            }
+            const nextSkills = Array.from(byId.values());
+            safeSetStorage(SKILLS_STORAGE_KEY, JSON.stringify(nextSkills));
+            return { savedSkills: nextSkills };
+          });
+        }
+      }
+    } catch {
+      // Backend offline; keep local state
+    }
   },
 }));
+
+if (typeof window !== 'undefined') {
+  setTimeout(() => {
+    void useAgentStore.getState().hydrateFromBackend();
+  }, 600);
+}

@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { AnimatePresence, motion } from 'framer-motion';
 import { ArrowLeft, Check, ChevronDown, ChevronRight, PanelRight, RotateCcw, X } from 'lucide-react';
 import { CaruleMark } from '../common/CaruleMark';
 import { useBrowserStore } from '../../store/useBrowserStore';
@@ -47,6 +48,7 @@ export const MultiBrowserPage: React.FC = () => {
     subTaskId: string;
     section: NodeMenuSection;
   } | null>(null);
+  const [replayStepIndex, setReplayStepIndex] = useState(0);
 
   const stageRef = useRef<HTMLDivElement | null>(null);
   const orchestratorRef = useRef<HTMLDivElement | null>(null);
@@ -87,6 +89,12 @@ export const MultiBrowserPage: React.FC = () => {
     () => (inspectTarget ? activeRun?.subTasks.find((s) => s.id === inspectTarget.subTaskId) || null : null),
     [activeRun, inspectTarget]
   );
+
+  useEffect(() => {
+    if (inspectedSubTask && inspectTarget?.section === 'recording') {
+      setReplayStepIndex(Math.max(0, inspectedSubTask.steps.length - 1));
+    }
+  }, [inspectTarget?.subTaskId, inspectTarget?.section, inspectedSubTask?.steps.length]);
 
   const handleDispatchGoal = async (goalText: string) => {
     setWatchingSubTaskId(null);
@@ -293,14 +301,11 @@ export const MultiBrowserPage: React.FC = () => {
 
       {/* Main Workspace */}
       <div className={`ex-workspace-body ${watchingSubTask ? 'has-watch' : ''}`}>
-        {watchingSubTask && activeRun ? (
-          <BrowserWatchPanel
-            subTask={watchingSubTask}
-            onOpenInMainTab={handleOpenInMainTab}
-          />
-        ) : (
-          <div className="ex-left-column">
-            <div className={`ex-flow-scroll ${!activeRun ? 'is-standby' : ''}`}>
+        <div
+          className={`ex-left-column ${watchingSubTask ? 'is-watch-underlay' : ''}`}
+          aria-hidden={Boolean(watchingSubTask)}
+        >
+          <div className={`ex-flow-scroll ${!activeRun ? 'is-standby' : ''}`}>
               {!activeRun ? (
                 <div className="ex-standby-stage">
                   <div className="ex-standby-hero">
@@ -311,26 +316,53 @@ export const MultiBrowserPage: React.FC = () => {
                   </div>
                   <div className="ex-standby-dock-slot">
                     <AntigravityPromptBar
+                      autoFocus
                       onSubmitGoal={(goal) => void handleDispatchGoal(goal)}
                     />
                   </div>
                 </div>
               ) : (
                 <div className="ex-flow-stage" ref={stageRef}>
-                  {activeRun.subTasks.length > 1 && (
+                  {(activeRun.subTasks.length > 1 || activeRun.subTasks.length === 0) && (
                     <div className="saas-tray ex-orchestrator-tray" ref={orchestratorRef}>
                       <div className="saas-tray-header">
                         <span className="saas-kicker saas-metric-num ex-orchestrator-kicker">
-                          <span>Orchestrator Agent ·</span>
+                          <span>Orchestrator ·</span>
                           <span className="ex-space-name" title={activeSpace.name}>
                             {activeSpace.name}
                           </span>
-                          <span>· {activeRun.subTasks.length} workers</span>
+                          <span>
+                            ·{' '}
+                            {activeRun.subTasks.length === 0
+                              ? activeRun.status === 'running'
+                                ? 'Thinking...'
+                                : 'Direct'
+                              : `${activeRun.subTasks.length} workers`}
+                          </span>
                         </span>
+                        {activeRun.topology && activeRun.subTasks.length > 0 && (
+                          <span className="ex-orchestrator-mode-pill">
+                            {activeRun.topology === 'coordinated'
+                              ? 'Coordinated'
+                              : activeRun.topology === 'parallel'
+                                ? 'Parallel'
+                                : 'Single'}
+                          </span>
+                        )}
                       </div>
                       <div className="saas-tray-card ex-orchestrator-goal-card">
                         <div className="ex-orchestrator-goal" title={activeRun.goal}>
                           {activeRun.goal}
+                        </div>
+                        <div className="ex-orchestrator-thinking">
+                          {activeRun.status === 'running' && activeRun.subTasks.length === 0 && (
+                            <span className="ex-thinking-dot" aria-hidden="true" />
+                          )}
+                          <span>
+                            {activeRun.subTasks.length === 0 && activeRun.status === 'running'
+                              ? 'Thinking — decomposing goal and deciding single, parallel, or coordinated stages...'
+                              : activeRun.intentReason}
+                          </span>
                         </div>
                       </div>
                     </div>
@@ -374,16 +406,36 @@ export const MultiBrowserPage: React.FC = () => {
               <div className="ex-active-dock-wrap">
                 <AntigravityPromptBar
                   compact
+                  autoFocus
                   onSubmitGoal={(goal) => void handleDispatchGoal(goal)}
                 />
               </div>
             )}
           </div>
-        )}
+
+        <AnimatePresence mode="wait">
+          {watchingSubTask && activeRun && (
+            <motion.div
+              key={`watch-overlay-${watchingSubTask.id}`}
+              className="ex-watch-overlay"
+              initial={{ opacity: 0, scale: 0.96, y: 18 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.97, y: 12 }}
+              transition={{ duration: 0.3, ease: [0.16, 1, 0.3, 1] }}
+            >
+              <BrowserWatchPanel
+                subTask={watchingSubTask}
+                onOpenInMainTab={handleOpenInMainTab}
+                onTakeOver={() => pauseSubTask(activeRun.id, watchingSubTask.id)}
+                onResumeAgent={() => resumeSubTask(activeRun.id, watchingSubTask.id)}
+              />
+            </motion.div>
+          )}
+        </AnimatePresence>
 
         {!watchingSubTask && runsDrawerOpen && (
           <RunsDrawer
-            runs={runs}
+            runs={runs.filter((r) => r.subTasks.length > 0 || r.intent === 'multi_task_web')}
             activeRunId={activeRunId}
             onSelectRun={(runId) => {
               setActiveRunId(runId);
@@ -422,7 +474,12 @@ export const MultiBrowserPage: React.FC = () => {
 
       {/* Node Menu Inspector Drawer */}
       {inspectTarget && inspectedSubTask && (
-        <section className="ex-inspector-drawer" aria-label="Agent Node Details">
+        <section
+          className={`ex-inspector-drawer ${
+            inspectTarget.section === 'recording' ? 'is-recording' : ''
+          }`}
+          aria-label="Agent Node Details"
+        >
           <div className="ex-inspector-head">
             <span className="text-xs font-semibold text-[var(--text)]">
               {inspectedSubTask.contextId} · {inspectedSubTask.targetApp} —{' '}
@@ -431,7 +488,7 @@ export const MultiBrowserPage: React.FC = () => {
                 : inspectTarget.section === 'tokens'
                 ? 'Tokens used'
                 : inspectTarget.section === 'recording'
-                ? 'Recording'
+                ? 'Visual Replay'
                 : 'Logs'}
             </span>
             <button
@@ -470,7 +527,114 @@ export const MultiBrowserPage: React.FC = () => {
               </div>
             )}
 
-            {(inspectTarget.section === 'recording' || inspectTarget.section === 'logs') && (
+            {inspectTarget.section === 'recording' && (
+              inspectedSubTask.steps.length === 0 ? (
+                <span>No steps recorded yet.</span>
+              ) : (
+                (() => {
+                  const safeIdx = Math.min(replayStepIndex, inspectedSubTask.steps.length - 1);
+                  const activeStep = inspectedSubTask.steps[safeIdx];
+                  return (
+                    <div className="ex-replay-grid">
+                      {/* Left Column: Visual Frame & Step Scrubber */}
+                      <div className="ex-replay-stage">
+                        <div className="ex-replay-viewport">
+                          {inspectedSubTask.frameDataUrl ? (
+                            <img
+                              src={inspectedSubTask.frameDataUrl}
+                              alt={`${inspectedSubTask.targetApp} captured view`}
+                              className="ex-replay-img"
+                            />
+                          ) : (
+                            <div className="ex-replay-placeholder">
+                              <span className="ex-ctx-tag">{inspectedSubTask.contextId}</span>
+                              <span className="ex-replay-url" title={activeStep.url || inspectedSubTask.targetUrl}>
+                                {activeStep.url || inspectedSubTask.targetUrl}
+                              </span>
+                            </div>
+                          )}
+                          <span className="ex-replay-step-badge saas-metric-num">
+                            Step {safeIdx + 1} / {inspectedSubTask.steps.length}
+                          </span>
+                        </div>
+
+                        <div className="ex-replay-controls">
+                          <button
+                            type="button"
+                            className="ex-ghost-btn"
+                            disabled={safeIdx <= 0}
+                            onClick={() => setReplayStepIndex((i) => Math.max(0, i - 1))}
+                          >
+                            Prev
+                          </button>
+                          <span className="ex-replay-active-label" title={activeStep.humanCaption || activeStep.action}>
+                            {activeStep.humanCaption || activeStep.action}
+                          </span>
+                          <button
+                            type="button"
+                            className="ex-ghost-btn"
+                            disabled={safeIdx >= inspectedSubTask.steps.length - 1}
+                            onClick={() =>
+                              setReplayStepIndex((i) =>
+                                Math.min(inspectedSubTask.steps.length - 1, i + 1)
+                              )
+                            }
+                          >
+                            Next
+                          </button>
+                        </div>
+                      </div>
+
+                      {/* Right Column: "What happened" + Collapsible Technical Details */}
+                      <div className="ex-replay-feed">
+                        <div className="ex-replay-feed-title saas-kicker">What happened</div>
+                        <div className="ex-replay-timeline">
+                          {inspectedSubTask.steps.map((st, idx) => (
+                            <button
+                              key={st.id}
+                              type="button"
+                              className={`ex-replay-step-btn ${idx === safeIdx ? 'is-active' : ''}`}
+                              onClick={() => setReplayStepIndex(idx)}
+                            >
+                              <span className="ex-replay-step-num saas-metric-num">{idx + 1}</span>
+                              <span className="ex-replay-step-copy">
+                                {st.humanCaption || st.action}
+                              </span>
+                              <span className="ex-replay-step-dur saas-metric-num">
+                                {st.durationMs}ms
+                              </span>
+                            </button>
+                          ))}
+                        </div>
+
+                        <details className="ex-replay-tech">
+                          <summary>Technical DOM details</summary>
+                          <div className="ex-replay-tech-body">
+                            <div>
+                              <span>Phase / Tool:</span>{' '}
+                              <code>
+                                {activeStep.phase} · {activeStep.toolName}
+                              </code>
+                            </div>
+                            {activeStep.mmid && (
+                              <div>
+                                <span>Target mmid:</span>{' '}
+                                <code className="ex-mini-mmid">{activeStep.mmid}</code>
+                              </div>
+                            )}
+                            <div>
+                              <span>Detail:</span> {activeStep.detail}
+                            </div>
+                          </div>
+                        </details>
+                      </div>
+                    </div>
+                  );
+                })()
+              )
+            )}
+
+            {inspectTarget.section === 'logs' && (
               <div className="ex-inspector-list">
                 {inspectedSubTask.steps.length === 0 ? (
                   <span>No steps recorded yet.</span>

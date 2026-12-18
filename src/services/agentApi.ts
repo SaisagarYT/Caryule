@@ -1,3 +1,4 @@
+import { normalizeMarkdownLayout } from '../components/common/MarkdownView';
 import { useAgentStore } from '../store/useAgentStore';
 import { useBrowserStore } from '../store/useBrowserStore';
 import type { AgentModel } from '../types';
@@ -74,11 +75,15 @@ const activeControllers = new Map<string, SimulatedSubTaskController>();
 const hitlLookup = new Map<string, { runId: string; subTaskId: string }>();
 
 const BARE_DESTINATIONS: Record<string, string> = {
+  google: 'https://www.google.com',
+  amazon: 'https://www.amazon.com',
   github: 'https://github.com',
   gmail: 'https://mail.google.com',
   youtube: 'https://www.youtube.com',
   wikipedia: 'https://www.wikipedia.org',
   reddit: 'https://www.reddit.com',
+  linkedin: 'https://www.linkedin.com',
+  netflix: 'https://www.netflix.com',
   notion: 'https://www.notion.so',
   docs: 'https://docs.google.com',
   sheets: 'https://sheets.google.com',
@@ -118,6 +123,17 @@ export const classifyIntent = (
   const goal = rawGoal.trim();
   const lower = goal.toLowerCase();
 
+  if (
+    /^(?:hi+|hello+|hey+|yo|hola|namaste|good\s+(?:morning|afternoon|evening)|thanks?|thank\s+you|ok|okay|ping)[!.\s?]*$/i.test(
+      lower
+    )
+  ) {
+    return {
+      intent: 'fast_qa',
+      reason: 'Conversational greeting handled directly without spawning browser workers.',
+    };
+  }
+
   if (forceBrowserExecution) {
     return {
       intent: 'multi_task_web',
@@ -125,7 +141,7 @@ export const classifyIntent = (
     };
   }
 
-  // 1. Direct URL or bare site navigation
+  // 1. Direct URL or bare site navigation (known sites or explicit domains)
   const bareMatch = lower.match(/^(?:open|go to|visit|launch)\s+([a-z0-9.-]+)$/i);
   if (bareMatch) {
     const target = bareMatch[1];
@@ -175,6 +191,58 @@ const detectBlueprintsForGoal = (
 ): SubTaskBlueprint[] => {
   const lower = goal.toLowerCase();
   const list: SubTaskBlueprint[] = [];
+
+  // Multi-bracket shopping fan-out (e.g., "find 10 phones for each budget range from 20k to 50k")
+  const simRangeMatch = goal.match(/from\s+(\d+)(k?)\s*(?:to|-|–)\s*(\d+)(k?)/i);
+  if (simRangeMatch && /\b(each|every|budget|range|ranges|bracket|tier)\b/i.test(lower)) {
+    const startRaw = Number(simRangeMatch[1]);
+    const endRaw = Number(simRangeMatch[3]);
+    const isK = Boolean(simRangeMatch[2] || simRangeMatch[4]);
+    const isInr = isK || /₹|\binr\b|\brupee/i.test(lower);
+    const amazonHost = lower.includes('flipkart')
+      ? 'https://www.flipkart.com'
+      : isInr
+        ? 'https://www.amazon.in'
+        : 'https://www.amazon.com';
+    const appLabel = lower.includes('flipkart') ? 'Flipkart' : isInr ? 'Amazon.in' : 'Amazon';
+    const step = endRaw - startRaw >= 20 && isK ? 10 : Math.max(1, Math.ceil((endRaw - startRaw) / 3));
+
+    for (let low = startRaw; low < endRaw && list.length < 3; low += step) {
+      const high = Math.min(endRaw, low + step);
+      const label = `${low}${isK ? 'k' : ''} to ${high}${isK ? 'k' : ''}`;
+      list.push({
+        title: `Find top phones (${label})`,
+        targetApp: appLabel,
+        targetUrl: amazonHost,
+        stage: 1,
+        sequentialEstimateMs: 3600,
+        summary: `Extracted top smartphone listings & specs in budget ${label} from ${appLabel}.`,
+        steps: [
+          { phase: 'planner', action: `Target budget ${label}`, toolName: 'planner.decompose', detail: `Assign isolated context for ${label}.`, durationMs: 320 },
+          { phase: 'browser', action: `Search & scroll ${appLabel}`, toolName: 'actions.type', mmid: '#08', detail: `Extracted matching devices in ${label}.`, durationMs: 920 },
+          { phase: 'critique', action: 'Verify specs & price bounds', toolName: 'critique.verifyDom', detail: `Validated devices within ${label}.`, durationMs: 360 },
+        ],
+      });
+    }
+  } else if (/\b(amazon|flipkart)\b/i.test(lower)) {
+    const isFlipkart = /\bflipkart\b/i.test(lower);
+    const isInr = /\b\d+\s*k\b|₹|\binr\b/i.test(lower);
+    const siteUrl = isFlipkart ? 'https://www.flipkart.com' : isInr ? 'https://www.amazon.in' : 'https://www.amazon.com';
+    const siteName = isFlipkart ? 'Flipkart' : isInr ? 'Amazon.in' : 'Amazon';
+    list.push({
+      title: `Search & extract listings on ${siteName}`,
+      targetApp: siteName,
+      targetUrl: siteUrl,
+      stage: 1,
+      sequentialEstimateMs: 3500,
+      summary: `Extracted product listings and specs from ${siteName}.`,
+      steps: [
+        { phase: 'planner', action: `Plan ${siteName} lookup`, toolName: 'planner.decompose', detail: 'Target search input & product cards.', durationMs: 320 },
+        { phase: 'browser', action: `Type query & extract items`, toolName: 'actions.type', mmid: '#08', detail: 'Collected prices, ratings, and specs.', durationMs: 880 },
+        { phase: 'critique', action: 'Verify product extraction', toolName: 'critique.verifyDom', detail: 'Confirmed structured list ready.', durationMs: 350 },
+      ],
+    });
+  }
 
   if (isLoopbackOrPrivateHost(goal)) {
     list.push({
@@ -279,7 +347,7 @@ const detectBlueprintsForGoal = (
     list.push({
       title: 'Query repository issues & status metadata',
       targetApp: 'GitHub',
-      targetUrl: 'https://github.com/issues',
+      targetUrl: 'https://github.com/explore',
       sequentialEstimateMs: 3600,
       summary: 'Extracted open repository issues, triage labels, and pending pull request checks.',
       steps: [
@@ -421,11 +489,17 @@ const detectBlueprintsForGoal = (
   }
 
   if (/\b(wikipedia|arxiv|research|compare|paper|articles?)\b/i.test(lower) && list.length < 3) {
-    const encoded = encodeURIComponent(goal);
+    const cleanQuery =
+      goal
+        .replace(/\b(research|compare|search|find|check|audit|then|draft|write|summary|comparison|in|on|across|and|for|to|the|a|an|wikipedia|github|linear|notion|google docs|docs|gmail|mail)\b/gi, ' ')
+        .replace(/[,.;:]+/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim() || goal;
+    const encoded = encodeURIComponent(cleanQuery);
     list.push({
       title: 'Extract encyclopedic & academic references',
       targetApp: 'Wikipedia',
-      targetUrl: `carule://search?q=${encoded}`,
+      targetUrl: `https://en.wikipedia.org/w/index.php?search=${encoded}`,
       stage: 1,
       sequentialEstimateMs: 3100,
       summary: `Extracted primary encyclopedic definitions and references for "${goal}".`,
@@ -530,11 +604,17 @@ const detectBlueprintsForGoal = (
 
   // General concurrent verification fallback
   if (list.length === 0) {
-    const encoded = encodeURIComponent(goal);
+    const cleanQuery =
+      goal
+        .replace(/\b(research|compare|search|find|check|audit|then|draft|write|summary|comparison|in|on|across|and|for|to|the|a|an|wikipedia|github|linear|notion|google docs|docs|gmail|mail)\b/gi, ' ')
+        .replace(/[,.;:]+/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim() || goal;
+    const encoded = encodeURIComponent(cleanQuery);
     list.push({
       title: 'Inspect primary documentation & live specifications',
       targetApp: 'Wikipedia / Docs',
-      targetUrl: `carule://search?q=${encoded}`,
+      targetUrl: `https://en.wikipedia.org/w/index.php?search=${encoded}`,
       stage: 1,
       sequentialEstimateMs: 3200,
       summary: `Verified core references and structured facts for "${goal}".`,
@@ -666,10 +746,20 @@ const buildAggregatedResult = (run: TaskRun): AggregatedResult => {
     return `${sub.targetApp} (${sub.contextId}): ${statusText}`;
   });
 
+  const sanitizeTableCell = (raw: string, maxLen = 180): string => {
+    const flat = (raw || '')
+      .replace(/\r?\n+/g, ' ')
+      .replace(/#{1,6}\s*/g, '')
+      .replace(/\|/g, '/')
+      .replace(/\s+/g, ' ')
+      .trim();
+    return flat.length > maxLen ? `${flat.slice(0, maxLen - 3)}...` : flat;
+  };
+
   const rows = run.subTasks.map((sub) => [
-    sub.contextId,
-    sub.targetApp,
-    sub.extractedSummary || sub.currentAction,
+    sanitizeTableCell(sub.contextId, 32),
+    sanitizeTableCell(sub.targetApp, 48),
+    sanitizeTableCell(sub.extractedSummary || sub.currentAction, 180),
     sub.phase === 'completed' ? 'Verified' : sub.phase.toUpperCase(),
   ]);
 
@@ -776,6 +866,7 @@ const finalizeRunIfDone = (runId: string, onCompleted?: (run: TaskRun) => void) 
           });
         }
 
+        beginWorkerLiveCapture(worker, run.spaceId);
         setTimeout(() => advanceSimulatedSubTask(key, onCompleted), 100 + idx * 60);
       });
 
@@ -918,23 +1009,56 @@ const advanceSimulatedSubTask = (
   }
 
   if (ctrl.nextStepIndex >= blueprint.steps.length) {
-    const finishedAt = Date.now();
-    store.updateSubTask(runId, subTaskId, (s) => ({
-      ...s,
-      phase: 'completed',
-      progress: 100,
-      finishedAt,
-      currentAction: 'Verified & complete',
-      extractedSummary: blueprint.summary,
-      extractedFields: {
-        Context: s.contextId,
-        Target: blueprint.targetApp,
-        Steps: `${blueprint.steps.length} verified`,
-      },
-      citations: [{ label: blueprint.targetApp, url: blueprint.targetUrl }],
-    }));
-    activeControllers.delete(key);
-    finalizeRunIfDone(runId, onCompleted);
+    const finishSubTask = async () => {
+      let liveStats: Record<string, string> = {};
+      let liveExcerpt = '';
+
+      if (typeof window !== 'undefined' && window.electronAPI?.neo) {
+        const watchTabId = `watch-${subTaskId}`;
+        try {
+          const [snap, pageRead] = await Promise.all([
+            window.electronAPI.neo.snapshot(watchTabId),
+            window.electronAPI.neo.read(watchTabId),
+          ]);
+          liveStats = {
+            ...(snap.title ? { 'Live Title': snap.title.slice(0, 60) } : {}),
+            'AX Refs': `${snap.refsCount} interactive`,
+            'Read Size': `${pageRead.charCount.toLocaleString()} chars`,
+            ...(pageRead.filePath ? { 'Offload File': pageRead.filePath } : {}),
+          };
+          if (pageRead.markdown) {
+            liveExcerpt = pageRead.markdown.replace(/\s+/g, ' ').trim().slice(0, 220);
+          }
+        } catch {
+          // Worker tab may not be open in web-only mode; fall back cleanly
+        }
+      }
+
+      const finishedAt = Date.now();
+      store.updateSubTask(runId, subTaskId, (s) => ({
+        ...s,
+        phase: 'completed',
+        progress: 100,
+        finishedAt,
+        currentAction: 'Verified & complete',
+        extractedSummary: liveExcerpt
+          ? `${blueprint.summary}\n\nLive extract: ${liveExcerpt}...`
+          : blueprint.summary,
+        extractedFields: {
+          Context: s.contextId,
+          Target: blueprint.targetApp,
+          Steps: `${blueprint.steps.length} verified`,
+          ...liveStats,
+        },
+        citations: [{ label: blueprint.targetApp, url: blueprint.targetUrl }],
+      }));
+      activeControllers.delete(key);
+      // Allow slow real external sites slightly more time to deliver their final painted screenshot
+      setTimeout(() => endWorkerLiveCapture(subTaskId), 2500);
+      finalizeRunIfDone(runId, onCompleted);
+    };
+
+    void finishSubTask();
     return;
   }
 
@@ -979,6 +1103,167 @@ const advanceSimulatedSubTask = (
   }, (useAgentStore.getState().runs.find((r) => r.id === runId)?.replayedSkillId ? Math.max(120, Math.round(stepTemplate.durationMs * 0.35)) : stepTemplate.durationMs));
 };
 
+let workerFrameListenerBound = false;
+
+const ensureWorkerFrameListener = () => {
+  if (
+    workerFrameListenerBound ||
+    typeof window === 'undefined' ||
+    !window.electronAPI?.onWorkerFrame
+  ) {
+    return;
+  }
+  workerFrameListenerBound = true;
+  window.electronAPI.onWorkerFrame((frame) => {
+    const store = useAgentStore.getState();
+    const run = store.runs.find((r) => r.subTasks.some((s) => s.id === frame.subTaskId));
+    if (!run) return;
+    store.updateSubTask(run.id, frame.subTaskId, (s) => ({
+      ...s,
+      frameDataUrl: frame.frameDataUrl || s.frameDataUrl,
+      favicon: frame.favicon || s.favicon,
+    }));
+  });
+  window.electronAPI.onHumanTakeover?.(({ subTaskId }) => {
+    const store = useAgentStore.getState();
+    const run = store.runs.find((r) => r.subTasks.some((s) => s.id === subTaskId));
+    if (!run) return;
+    const subTask = run.subTasks.find((s) => s.id === subTaskId);
+    if (!subTask) return;
+    if (
+      subTask.phase === 'planner' ||
+      subTask.phase === 'browser' ||
+      subTask.phase === 'critique' ||
+      subTask.phase === 'recovery'
+    ) {
+      pauseSubTask(run.id, subTaskId);
+      store.updateSubTask(run.id, subTaskId, (s) => ({
+        ...s,
+        currentAction: 'Paused — human took over',
+      }));
+    }
+  });
+};
+
+// Always bind immediately so Watch -> Back snapshots work even for existing/seeded runs
+ensureWorkerFrameListener();
+
+interface RunControl {
+  paused: boolean;
+  cancelled: boolean;
+  resumeWaiters: Array<() => void>;
+  abortController: AbortController;
+}
+
+const runControlMap = new Map<string, RunControl>();
+
+function ensureRunControl(runId: string): RunControl {
+  let ctrl = runControlMap.get(runId);
+  if (!ctrl) {
+    ctrl = {
+      paused: false,
+      cancelled: false,
+      resumeWaiters: [],
+      abortController: new AbortController(),
+    };
+    runControlMap.set(runId, ctrl);
+  }
+  return ctrl;
+}
+
+async function waitRunGate(runId: string): Promise<'ok' | 'cancelled'> {
+  const ctrl = runControlMap.get(runId);
+  if (!ctrl) return 'ok';
+  if (ctrl.cancelled) return 'cancelled';
+  if (!ctrl.paused) return 'ok';
+  await new Promise<void>((resolve) => {
+    ctrl.resumeWaiters.push(resolve);
+  });
+  return ctrl.cancelled ? 'cancelled' : 'ok';
+}
+
+export const pauseRun = (runId: string) => {
+  const ctrl = runControlMap.get(runId);
+  if (ctrl) {
+    ctrl.paused = true;
+  }
+  const store = useAgentStore.getState();
+  const run = store.runs.find((r) => r.id === runId);
+  if (run) {
+    run.subTasks
+      .filter(
+        (s) =>
+          s.phase === 'planner' ||
+          s.phase === 'browser' ||
+          s.phase === 'critique' ||
+          s.phase === 'recovery'
+      )
+      .forEach((s) => pauseSubTask(runId, s.id));
+    store.upsertRun({ ...run, status: 'paused' });
+  }
+};
+
+export const resumeRun = (runId: string) => {
+  const ctrl = runControlMap.get(runId);
+  if (ctrl) {
+    ctrl.paused = false;
+    ctrl.resumeWaiters.splice(0).forEach((fn) => fn());
+  }
+  const store = useAgentStore.getState();
+  const run = store.runs.find((r) => r.id === runId);
+  if (run) {
+    run.subTasks
+      .filter((s) => s.phase === 'paused')
+      .forEach((s) => resumeSubTask(runId, s.id));
+    store.upsertRun({ ...run, status: 'running' });
+  }
+};
+
+export const cancelRun = (runId: string) => {
+  const ctrl = runControlMap.get(runId);
+  if (ctrl) {
+    ctrl.cancelled = true;
+    ctrl.paused = false;
+    ctrl.abortController.abort();
+    ctrl.resumeWaiters.splice(0).forEach((fn) => fn());
+  }
+  const store = useAgentStore.getState();
+  const run = store.runs.find((r) => r.id === runId);
+  if (run) {
+    run.subTasks
+      .filter(
+        (s) =>
+          s.phase === 'planner' ||
+          s.phase === 'browser' ||
+          s.phase === 'critique' ||
+          s.phase === 'recovery' ||
+          s.phase === 'paused' ||
+          s.phase === 'waiting_hitl'
+      )
+      .forEach((s) => cancelSubTask(runId, s.id));
+    store.upsertRun({
+      ...run,
+      status: 'cancelled',
+      finishedAt: Date.now(),
+    });
+  }
+};
+
+const beginWorkerLiveCapture = (subTask: SubTask, spaceId: string) => {
+  if (typeof window === 'undefined' || !window.electronAPI?.startWorkerCapture) return;
+  ensureWorkerFrameListener();
+  window.electronAPI.startWorkerCapture({
+    subTaskId: subTask.id,
+    url: subTask.targetUrl,
+    spaceId,
+  });
+};
+
+const endWorkerLiveCapture = (subTaskId: string) => {
+  if (typeof window === 'undefined' || !window.electronAPI?.stopWorkerCapture) return;
+  window.electronAPI.stopWorkerCapture(subTaskId);
+};
+
 const launchSubTaskControllers = (
   runId: string,
   blueprints: SubTaskBlueprint[],
@@ -986,6 +1271,10 @@ const launchSubTaskControllers = (
   firstStage: number,
   onRunCompleted?: (run: TaskRun) => void
 ) => {
+  const spaceId =
+    useAgentStore.getState().runs.find((r) => r.id === runId)?.spaceId ||
+    useAgentStore.getState().activeSpaceId;
+
   blueprints.forEach((bp, index) => {
     const subTask = subTasks[index];
     const key = `${runId}:${subTask.id}`;
@@ -1005,6 +1294,7 @@ const launchSubTaskControllers = (
     });
 
     if (isInitialStage) {
+      beginWorkerLiveCapture(subTask, spaceId);
       setTimeout(() => advanceSimulatedSubTask(key, onRunCompleted), 90 + index * 60);
     }
   });
@@ -1014,6 +1304,399 @@ const launchSubTaskControllers = (
  * Executes a high-level user goal either via the live Port 8000 backend API
  * or via the local concurrent multi-agent simulator.
  */
+interface LiveWorkerControl {
+  paused: boolean;
+  cancelled: boolean;
+  resumeWaiters: Array<() => void>;
+  subTask: SubTask;
+  spaceId: string;
+}
+
+const liveWorkerControls = new Map<string, LiveWorkerControl>();
+
+async function waitLiveGate(key: string): Promise<'ok' | 'cancelled'> {
+  const ctrl = liveWorkerControls.get(key);
+  if (!ctrl) return 'ok';
+  if (ctrl.cancelled) return 'cancelled';
+  if (!ctrl.paused) return 'ok';
+  await new Promise<void>((resolve) => {
+    ctrl.resumeWaiters.push(resolve);
+  });
+  return ctrl.cancelled ? 'cancelled' : 'ok';
+}
+
+async function tryVaultAutofillOnTab(tabId: string, pageUrl: string, runId?: string, subTaskId?: string) {
+  if (typeof window === 'undefined' || !window.electronAPI?.vault?.autofill) return;
+  const store = useAgentStore.getState();
+  if (!store.securityPolicy.localVaultEnabled) return;
+
+  let host = '';
+  try {
+    host = new URL(pageUrl).hostname.toLowerCase().replace(/^www\./, '');
+  } catch {
+    return;
+  }
+  const match = store.vaultCredentials.find((c) => {
+    const d = c.domain.toLowerCase().replace(/^www\./, '');
+    return c.permission !== 'block' && (host === d || host.endsWith(`.${d}`));
+  });
+  if (!match) return;
+
+  if (match.permission === 'allow_space') {
+    await window.electronAPI.vault.autofill(match.id, tabId).catch(() => {});
+  } else if (match.permission === 'ask' && runId && subTaskId) {
+    const hitlId = `hitl-vault-${Date.now().toString(36)}`;
+    store.enqueueHitl({
+      id: hitlId,
+      runId,
+      subTaskId,
+      kind: 'sensitive_action',
+      risk: 'medium',
+      title: `Autofill ${match.domain} login?`,
+      description: `Inject OS-encrypted credential for ${match.username} into ${match.domain} without exposing the password to the LLM.`,
+      targetUrl: pageUrl,
+      domain: match.domain,
+      policyStatus: 'sensitive',
+      actionPreview: { tool: 'vault.autofill', payloadSummary: `${match.username} @ ${match.domain}` },
+      createdAt: nowTimeLabel(),
+    });
+  }
+}
+
+async function reportWorkerStep(
+  backendUrl: string,
+  runId: string,
+  subTaskId: string,
+  payload: {
+    phase?: string;
+    progress?: number;
+    currentAction?: string;
+    step?: { phase?: string; action: string; detail?: string; elapsedMs?: number };
+    summary?: string;
+    elapsedMs?: number;
+  }
+) {
+  await fetch(`${backendUrl}/api/tasks/${runId}/subtasks/${subTaskId}/report`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  }).catch(() => {});
+}
+
+const liveStageHitlResolvers = new Map<string, (resolution: HITLResolution) => void>();
+
+function requestLiveStageHitl(
+  runId: string,
+  subTask: SubTask,
+  reason: string
+): Promise<HITLResolution> {
+  const hitlId = `hitl-stage-${runId}-${subTask.id}-${Date.now().toString(36)}`;
+  useAgentStore.getState().enqueueHitl({
+    id: hitlId,
+    runId,
+    subTaskId: subTask.id,
+    kind: 'sensitive_action',
+    risk: 'high',
+    title: `Confirm Stage ${subTask.stage || 2} Action`,
+    description: reason,
+    targetUrl: subTask.targetUrl,
+    domain: extractDomain(subTask.targetUrl || 'external'),
+    policyStatus: 'sensitive',
+    actionPreview: { tool: 'orchestrator.stage2', payloadSummary: subTask.title },
+    createdAt: nowTimeLabel(),
+  });
+  return new Promise((resolve) => {
+    liveStageHitlResolvers.set(hitlId, resolve);
+  });
+}
+
+const REF_ACTIONS = new Set([
+  'click',
+  'dblclick',
+  'rightClick',
+  'middleClick',
+  'longPress',
+  'hover',
+  'type',
+  'press',
+  'select',
+  'upload',
+]);
+
+const DIRECT_ACTIONS = new Set([
+  'goBack',
+  'goForward',
+  'reload',
+  'hotkey',
+  'paste',
+  'clickAt',
+  'drag',
+  'media',
+]);
+
+async function synthesizeTabResult(
+  backendUrl: string,
+  payload: {
+    goal: string;
+    url: string;
+    title: string;
+    pageMarkdown: string;
+    memory: string[];
+    history: string[];
+  }
+): Promise<string> {
+  try {
+    const res = await fetch(`${backendUrl}/api/browser/synthesize-result`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+    if (res.ok) {
+      const data = await res.json();
+      if (typeof data?.reply === 'string' && data.reply.trim()) {
+        return data.reply.trim();
+      }
+    }
+  } catch {
+    // fallback below
+  }
+  if (payload.memory.length > 0) {
+    return `### Findings from ${payload.title || payload.url}\n\n${payload.memory.map((item) => `- ${item}`).join('\n')}`;
+  }
+  return '';
+}
+
+async function executePlannedNeoAction(
+  neo: NonNullable<NonNullable<Window['electronAPI']>['neo']>,
+  tabId: string,
+  plan: Record<string, any>,
+  logs: string[],
+  memory: string[],
+  onNavigate?: (url: string) => void
+): Promise<'continue' | 'break'> {
+  if (plan.action === 'saveMemory') {
+    const item = String(plan.memoryItem || plan.text || '').trim();
+    if (item) {
+      memory.push(item);
+      logs.push(`Saved to memory (${memory.length}): ${item.slice(0, 80)}`);
+    }
+    return 'continue';
+  }
+
+  if (plan.action === 'navigate' && plan.url) {
+    onNavigate?.(plan.url);
+    await neo.navigate(plan.url, tabId);
+    logs.push(`Navigated to ${plan.url}`);
+    return 'continue';
+  }
+
+  if (plan.action === 'scroll') {
+    const actRes = await neo.act(
+      { kind: 'scroll', direction: plan.direction || 'down', amount: 800, diff: 'summary' },
+      tabId
+    );
+    logs.push(`Scrolled ${plan.direction || 'down'} (${actRes.diff?.summary || 'done'})`);
+    return 'continue';
+  }
+
+  if (DIRECT_ACTIONS.has(plan.action) || (REF_ACTIONS.has(plan.action) && plan.ref)) {
+    const actRes = await neo.act(
+      {
+        kind: plan.action,
+        ref: plan.ref,
+        toRef: plan.toRef,
+        x: plan.x,
+        y: plan.y,
+        toX: plan.toX,
+        toY: plan.toY,
+        text: plan.text,
+        key: plan.key,
+        keys: plan.keys,
+        files: plan.files,
+        holdMs: plan.holdMs,
+        mediaAction: plan.mediaAction,
+        seekSeconds: plan.seekSeconds,
+        direction: plan.direction,
+        diff: 'summary',
+      },
+      tabId
+    );
+    const targetTag = plan.ref ? ` [${plan.ref}]` : '';
+    const detailTag = plan.text ? ` "${String(plan.text).slice(0, 40)}"` : '';
+    logs.push(`${plan.action}${targetTag}${detailTag} (${actRes.diff?.summary || 'done'})`);
+    if (plan.action === 'type' && plan.ref) {
+      await neo.act({ kind: 'press', ref: plan.ref, key: 'Enter', diff: 'summary' }, tabId);
+      logs.push(`Pressed Enter [${plan.ref}]`);
+    }
+    return 'continue';
+  }
+
+  return 'break';
+}
+
+async function executeWorkerOnRealBrowserView(
+  runId: string,
+  subTask: SubTask,
+  spaceId: string,
+  backendUrl: string,
+  stageContext = ''
+): Promise<string> {
+  const neo = typeof window !== 'undefined' ? window.electronAPI?.neo : undefined;
+  if (!neo) return '';
+
+  const t0 = Date.now();
+  const key = `${runId}:${subTask.id}`;
+  const ctrl: LiveWorkerControl = {
+    paused: false,
+    cancelled: false,
+    resumeWaiters: [],
+    subTask,
+    spaceId,
+  };
+  liveWorkerControls.set(key, ctrl);
+
+  const watchTabId = `watch-${subTask.id}`;
+  beginWorkerLiveCapture(subTask, spaceId);
+
+  try {
+    if ((await waitLiveGate(key)) === 'cancelled') return '';
+
+    if (subTask.stage && subTask.stage >= 2) {
+      await reportWorkerStep(backendUrl, runId, subTask.id, {
+        phase: 'waiting_hitl',
+        progress: 20,
+        currentAction: `Awaiting confirmation for Stage ${subTask.stage}: ${subTask.title}`,
+        step: { phase: 'planner', action: 'Stage 2 HITL Gate', detail: subTask.title },
+      });
+      const resolution = await requestLiveStageHitl(
+        runId,
+        subTask,
+        `Approve Stage ${subTask.stage} write/export action on ${subTask.targetUrl}: "${subTask.title}"?`
+      );
+      if (resolution === 'reject') {
+        await reportWorkerStep(backendUrl, runId, subTask.id, {
+          phase: 'cancelled',
+          progress: 100,
+          currentAction: 'Rejected at Stage 2 guardrail',
+          elapsedMs: Date.now() - t0,
+          step: { phase: 'cancelled', action: 'Rejected by user', detail: subTask.title },
+        });
+        return '';
+      }
+    }
+
+    await reportWorkerStep(backendUrl, runId, subTask.id, {
+      phase: 'browser',
+      progress: 30,
+      currentAction: `Navigating ${subTask.targetUrl} in BrowserView`,
+      step: { phase: 'browser', action: 'Navigate', detail: subTask.targetUrl },
+    });
+
+    await neo.navigate(subTask.targetUrl, watchTabId);
+    await tryVaultAutofillOnTab(watchTabId, subTask.targetUrl, runId, subTask.id);
+
+    const logs: string[] = [];
+    const memory: string[] = [];
+    let finalReply = '';
+    const workerGoal = stageContext
+      ? `${subTask.title}\n\nStage 1 Collected Data:\n${stageContext.slice(0, 8000)}`
+      : subTask.title;
+
+    for (let step = 0; step < 10; step++) {
+      if ((await waitLiveGate(key)) === 'cancelled') return '';
+      const [snap, pageRead] = await Promise.all([
+        neo.snapshot(watchTabId),
+        neo.read(watchTabId).catch(() => null),
+      ]);
+      const planRes = await fetch(`${backendUrl}/api/browser/plan-step`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          goal: workerGoal,
+          url: snap.url,
+          title: snap.title,
+          snapshotTree: snap.treeText,
+          pageMarkdown: (pageRead?.markdown || '').slice(0, 8000),
+          history: logs.slice(-8),
+          memory: memory.slice(-8),
+          step,
+          maxSteps: 10,
+        }),
+      });
+      const plan = await planRes.json();
+      if (plan.action === 'done') {
+        finalReply = String(plan.reply || '').trim();
+        break;
+      }
+      const outcome = await executePlannedNeoAction(neo, watchTabId, plan, logs, memory);
+      if (outcome === 'break') {
+        finalReply = String(plan.reply || '').trim();
+        break;
+      }
+    }
+
+    await reportWorkerStep(backendUrl, runId, subTask.id, {
+      phase: 'critique',
+      progress: 85,
+      currentAction: 'Extracting final BrowserView state',
+    });
+
+    const [finalSnap, finalRead] = await Promise.all([
+      neo.snapshot(watchTabId).catch(() => null),
+      neo.read(watchTabId).catch(() => null),
+    ]);
+
+    const excerpt = (finalRead?.markdown || '').replace(/\s+/g, ' ').trim().slice(0, 260);
+    const hitAuthWall =
+      /accounts\.google\.com/i.test(finalSnap?.url || '') ||
+      /sign in to continue to google/i.test(finalRead?.markdown || '');
+    if (!hitAuthWall && !finalReply) {
+      finalReply = await synthesizeTabResult(backendUrl, {
+        goal: workerGoal,
+        url: finalSnap?.url || subTask.targetUrl,
+        title: finalSnap?.title || subTask.title,
+        pageMarkdown: finalRead?.markdown || '',
+        memory,
+        history: logs,
+      });
+    }
+    const summary =
+      hitAuthWall && stageContext
+        ? `Google Sign-In required in browser before writing to Google Sheets. Extracted Stage 1 data preserved below:\n\n${stageContext.slice(0, 3500)}`
+        : finalReply ||
+          (memory.length > 0 ? memory.join('\n') : '') ||
+          `[${subTask.contextId}] ${finalSnap?.title || subTask.targetUrl} (${finalSnap?.refsCount ?? 0} AX refs, ${finalRead?.charCount ?? 0} chars): ${excerpt}`;
+
+    await reportWorkerStep(backendUrl, runId, subTask.id, {
+      phase: 'completed',
+      progress: 100,
+      currentAction: `Verified (${finalSnap?.refsCount ?? 0} AX refs in ${Date.now() - t0}ms)`,
+      elapsedMs: Date.now() - t0,
+      summary,
+      step: {
+        phase: 'critique',
+        action: 'Verified via CDP',
+        detail: `${finalRead?.charCount ?? 0} chars`,
+        elapsedMs: Date.now() - t0,
+      },
+    });
+    return summary;
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : 'BrowserView execution failed';
+    await reportWorkerStep(backendUrl, runId, subTask.id, {
+      phase: 'failed',
+      progress: 100,
+      currentAction: `Failed: ${msg}`,
+      elapsedMs: Date.now() - t0,
+      step: { phase: 'recovery', action: 'CDP Error', detail: msg },
+    });
+    return '';
+  } finally {
+    liveWorkerControls.delete(key);
+    setTimeout(() => endWorkerLiveCapture(subTask.id), 2500);
+  }
+}
+
 export const executeGoal = async (
   rawGoal: string,
   options: ExecuteGoalOptions = {}
@@ -1073,6 +1756,201 @@ export const executeGoal = async (
   const classification = classifyIntent(goal, options.forceBrowserExecution);
   const runId = `run-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 5)}`;
 
+  // Fast Navigation: open/navigate the active browser tab directly in both Live and Simulation modes
+  if (classification.intent === 'navigate' && classification.resolvedUrl) {
+    browserStore.navigateActiveTab(classification.resolvedUrl);
+    browserStore.setActivePage('single-browser');
+    const navRun: TaskRun = {
+      id: runId,
+      goal,
+      intent: 'navigate',
+      intentReason: classification.reason,
+      model,
+      spaceId: agentStore.activeSpaceId,
+      status: 'completed',
+      subTasks: [],
+      createdAt: nowTimeLabel(),
+      startedAt,
+      finishedAt: Date.now(),
+      aggregatedResult: {
+        summary: `Opened ${classification.resolvedUrl} in the active tab.`,
+        bullets: [`URL: ${classification.resolvedUrl}`],
+        citations: [{ label: extractDomain(classification.resolvedUrl), url: classification.resolvedUrl }],
+        markdown: `Opened [${classification.resolvedUrl}](${classification.resolvedUrl}) in the active browser tab.`,
+      },
+    };
+    agentStore.upsertRun(navRun);
+    options.onRunStarted?.(navRun);
+    options.onRunCompleted?.(navRun);
+    return navRun;
+  }
+
+  // Live In-Carule Browser Action Loop (drives active BrowserView via real CDP mouse/keyboard + neo.snapshot/read)
+  const activeHttpTab = browserStore.tabs.find((t) => t.id === browserStore.activeTabId)?.url?.startsWith('http');
+  const isMultiRangeWorkflow =
+    /\bfrom\s+\d+k?\s*(?:to|-|–)\s*\d+k?\b/i.test(goal) && /\b(each|every|budget|range)\b/i.test(goal);
+  const isExplicitMultiSite =
+    /\b(simultaneously|concurrent|parallel|across\s+\w+\s+and\s+\w+|and\s+(?:write|paste|save|export|add)\s+(?:to|in|into)\s+(?:google\s+)?(?:sheets|docs|notion))\b/i.test(
+      goal
+    );
+  const isActionGoal =
+    !isMultiRangeWorkflow &&
+    !isExplicitMultiSite &&
+    (/\b(search|click|double[- ]click|right[- ]click|hover|scroll|drag|drop|type|fill|submit|select|upload|play|pause|mute|copy|paste|go back|go forward|reload|refresh|go through|review|login|log in|sign in|open .+ and |find .+ under|top \d+)\b/i.test(
+      goal
+    ) ||
+      (Boolean(activeHttpTab) && /^(?:open|view|show)\s+/i.test(goal)) ||
+      (Boolean(activeHttpTab) && /\b(you do it|do it|check|read|analyze|reviews?)\b/i.test(goal)));
+  if (
+    agentStore.executionMode === 'live' &&
+    !options.forceBrowserExecution &&
+    isActionGoal &&
+    typeof window !== 'undefined' &&
+    window.electronAPI?.neo
+  ) {
+    const activeTab = browserStore.tabs.find((t) => t.id === browserStore.activeTabId);
+    if (activeTab) {
+      const actionRun: TaskRun = {
+        id: runId,
+        goal,
+        intent: 'fast_qa',
+        intentReason: 'Executing directly inside the active Carule BrowserView.',
+        model,
+        spaceId: agentStore.activeSpaceId,
+        status: 'running',
+        subTasks: [],
+        createdAt: nowTimeLabel(),
+        startedAt,
+      };
+      agentStore.upsertRun(actionRun);
+      options.onRunStarted?.(actionRun);
+
+      try {
+        // Handle "open <site> and <action>" by navigating active tab first (use amazon.in for ₹/k queries)
+        const openAndMatch = goal.match(/^(?:open|go to|visit)\s+([a-z0-9.-]+)\s+and\s+/i);
+        if (openAndMatch) {
+          const target = openAndMatch[1].toLowerCase();
+          const url =
+            target === 'amazon' && /\b\d+k\b|₹|inr|rupee/i.test(goal)
+              ? 'https://www.amazon.in'
+              : BARE_DESTINATIONS[target] ||
+                (target.includes('.') ? `https://${target}` : `https://www.${target}.com`);
+          browserStore.navigateActiveTab(url);
+          await window.electronAPI.neo.navigate(url, activeTab.id);
+        } else if (!activeTab.url.startsWith('http')) {
+          const fallbackUrl = 'https://www.google.com';
+          browserStore.navigateActiveTab(fallbackUrl);
+          await window.electronAPI.neo.navigate(fallbackUrl, activeTab.id);
+        }
+
+        const runCtrl = ensureRunControl(runId);
+        const actionLogs: string[] = [];
+        const memory: string[] = [];
+        let finalReply = '';
+        let lastSig = '';
+        let repeatCount = 0;
+        const maxSteps = 18;
+        for (let step = 0; step < maxSteps; step++) {
+          if ((await waitRunGate(runId)) === 'cancelled') {
+            finalReply = 'Stopped by user.';
+            break;
+          }
+          const [snap, pageRead] = await Promise.all([
+            window.electronAPI.neo.snapshot(activeTab.id),
+            window.electronAPI.neo.read(activeTab.id).catch(() => null),
+          ]);
+          const planRes = await fetch(`${agentStore.backendUrl}/api/browser/plan-step`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            signal: runCtrl.abortController.signal,
+            body: JSON.stringify({
+              goal,
+              url: snap.url,
+              title: snap.title,
+              snapshotTree: snap.treeText,
+              pageMarkdown: (pageRead?.markdown || '').slice(0, 8000),
+              history: actionLogs.slice(-8),
+              memory: memory.slice(-8),
+              step,
+              maxSteps,
+            }),
+          });
+          const plan = await planRes.json();
+          if (plan.action === 'done') {
+            finalReply = String(plan.reply || '').trim();
+            break;
+          }
+          const sig = `${plan.action}:${plan.ref || ''}:${plan.text || ''}:${plan.direction || ''}`;
+          repeatCount = sig === lastSig ? repeatCount + 1 : 1;
+          lastSig = sig;
+          if (repeatCount >= 3) {
+            break;
+          }
+          const outcome = await executePlannedNeoAction(
+            window.electronAPI.neo,
+            activeTab.id,
+            plan,
+            actionLogs,
+            memory,
+            (nextUrl) => browserStore.navigateActiveTab(nextUrl)
+          );
+          if (outcome === 'break') {
+            finalReply = String(plan.reply || '').trim();
+            break;
+          }
+        }
+
+        const finalPage = await window.electronAPI.neo.read(activeTab.id).catch(() => null);
+        if (!finalReply) {
+          finalReply = await synthesizeTabResult(agentStore.backendUrl, {
+            goal,
+            url: finalPage?.url || activeTab.url,
+            title: finalPage?.title || activeTab.title,
+            pageMarkdown: finalPage?.markdown || '',
+            memory,
+            history: actionLogs,
+          });
+        }
+        const summaryText =
+          finalReply ||
+          (memory.length > 0
+            ? `### Findings from ${finalPage?.title || activeTab.title}\n\n${memory.map((item) => `- ${item}`).join('\n')}`
+            : `Checked **${finalPage?.title || activeTab.title}** (${actionLogs.length} actions completed).`);
+
+        const doneRun: TaskRun = {
+          ...actionRun,
+          status: 'completed',
+          finishedAt: Date.now(),
+          aggregatedResult: {
+            summary: summaryText,
+            bullets: actionLogs,
+            citations: [{ label: finalPage?.title || activeTab.title, url: finalPage?.url || activeTab.url }],
+            markdown: summaryText,
+          },
+        };
+        agentStore.upsertRun(doneRun);
+        options.onRunCompleted?.(doneRun);
+        return doneRun;
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : 'Action failed';
+        const failRun: TaskRun = {
+          ...actionRun,
+          status: 'failed',
+          finishedAt: Date.now(),
+          aggregatedResult: {
+            summary: `In-tab action error: ${msg}`,
+            bullets: [msg],
+            citations: [],
+            markdown: `In-tab action error: ${msg}`,
+          },
+        };
+        agentStore.upsertRun(failRun);
+        options.onRunCompleted?.(failRun);
+        return failRun;
+      }
+    }
+  }
+
   // Live backend path (when backend server on Port 8000 is enabled)
   if (agentStore.executionMode === 'live') {
     const initialRun: TaskRun = {
@@ -1091,15 +1969,41 @@ export const executeGoal = async (
     options.onRunStarted?.(initialRun);
 
     try {
+      const activeTab = browserStore.tabs.find((t) => t.id === browserStore.activeTabId);
+      let activeTabMarkdown = '';
+      if (
+        activeTab?.url?.startsWith('http') &&
+        typeof window !== 'undefined' &&
+        window.electronAPI?.neo?.read
+      ) {
+        try {
+          const page = await window.electronAPI.neo.read(activeTab.id);
+          activeTabMarkdown = (page?.markdown || '').slice(0, 14000);
+        } catch {
+          // ignore if active tab is blank/unloaded
+        }
+      }
+
+      const isClientDriven = Boolean(
+        options.forceBrowserExecution &&
+          classification.intent !== 'fast_qa' &&
+          typeof window !== 'undefined' &&
+          window.electronAPI?.neo
+      );
+
       const response = await fetch(`${agentStore.backendUrl}/api/tasks/execute`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
+          runId,
           goal,
           model,
           spaceId: agentStore.activeSpaceId,
           securityPolicy: agentStore.securityPolicy,
           elementTarget: agentStore.selectedElementTarget,
+          clientDriven: isClientDriven,
+          activeTabUrl: activeTab?.url || '',
+          activeTabMarkdown,
         }),
       });
       if (!response.ok) {
@@ -1110,6 +2014,205 @@ export const executeGoal = async (
         agentStore.upsertRun(data.run as TaskRun);
         options.onRunCompleted?.(data.run as TaskRun);
         return data.run as TaskRun;
+      }
+
+      if (data?.runId && data?.streamUrl && typeof EventSource !== 'undefined') {
+        const mappedSubTasks: SubTask[] = (data.subTasks || []).map((st: any) => ({
+          id: st.id,
+          title: st.title,
+          targetApp: extractDomain(st.targetUrl || ''),
+          targetUrl: st.targetUrl,
+          contextId: st.contextId || 'ctx-1',
+          spaceId: agentStore.activeSpaceId,
+          stage: Number(st.stage) || 1,
+          phase: st.phase || 'queued',
+          progress: st.progress ?? 0,
+          steps: [],
+          currentAction: st.currentAction || 'Queued',
+          startedAt,
+          sequentialEstimateMs: 4200,
+        }));
+
+        const liveRun: TaskRun = {
+          ...initialRun,
+          id: data.runId,
+          topology: mappedSubTasks.some((s) => (s.stage || 1) > 1)
+            ? 'coordinated'
+            : mappedSubTasks.length > 1
+              ? 'parallel'
+              : 'separate',
+          subTasks: mappedSubTasks,
+        };
+        agentStore.upsertRun(liveRun);
+        options.onRunStarted?.(liveRun);
+
+        const sse = new EventSource(`${agentStore.backendUrl}${data.streamUrl}`);
+
+        if (isClientDriven && mappedSubTasks.length > 0) {
+          void (async () => {
+            const stages = [...new Set(mappedSubTasks.map((s) => s.stage || 1))].sort((a, b) => a - b);
+            let stageContext = '';
+            for (const stageNum of stages) {
+              const stageWorkers = mappedSubTasks.filter(
+                (st) => (st.stage || 1) === stageNum && st.phase !== 'waiting_hitl'
+              );
+              const stageOutputs = await Promise.all(
+                stageWorkers.map((st) =>
+                  executeWorkerOnRealBrowserView(
+                    data.runId,
+                    st,
+                    agentStore.activeSpaceId,
+                    agentStore.backendUrl,
+                    stageContext
+                  )
+                )
+              );
+              const collected = stageOutputs.filter(Boolean);
+              if (collected.length > 0) {
+                stageContext = [stageContext, collected.join('\n\n')].filter(Boolean).join('\n\n');
+              }
+            }
+          })();
+        }
+
+        const finalizeLiveRun = (completed: any) => {
+          const finishedAt = Date.now();
+          useAgentStore.getState().updateRun(data.runId, (curr) => {
+            const nextSubTasks = curr.subTasks.map((sub) => {
+              const remote = (completed?.subTasks || []).find((r: any) => r.id === sub.id);
+              return remote
+                ? {
+                    ...sub,
+                    phase: remote.phase,
+                    progress: remote.progress,
+                    currentAction: remote.currentAction,
+                    extractedSummary: remote.summary || sub.extractedSummary,
+                    finishedAt,
+                  }
+                : sub;
+            });
+            const singleSummary =
+              completed?.subTasks?.length === 1 && completed.subTasks[0]?.summary
+                ? completed.subTasks[0].summary
+                : completed?.aggregatedSummary || 'Completed via Port 8000 backend.';
+
+            const normalizedSummary = normalizeMarkdownLayout(singleSummary);
+
+            const extractTables = (md: string) => {
+              const mdLines = md.split('\n');
+              let columns: string[] = [];
+              const rows: string[][] = [];
+              let idx = 0;
+              while (idx < mdLines.length) {
+                const headerLine = mdLines[idx]?.trim() || '';
+                const divLine = mdLines[idx + 1]?.trim() || '';
+                if (
+                  headerLine.includes('|') &&
+                  /^\|?(\s*:?-{2,}:?\s*\|)+\s*:?-{2,}:?\s*\|?$/.test(divLine)
+                ) {
+                  const hdr = headerLine
+                    .replace(/^\|/, '')
+                    .replace(/\|$/, '')
+                    .split('|')
+                    .map((c) => c.trim());
+                  if (columns.length === 0) columns = hdr;
+                  idx += 2;
+                  while (idx < mdLines.length && mdLines[idx].trim().includes('|')) {
+                    const rowCells = mdLines[idx]
+                      .trim()
+                      .replace(/^\|/, '')
+                      .replace(/\|$/, '')
+                      .split('|')
+                      .map((c) => c.trim());
+                    if (rowCells.length > 0 && rowCells.some(Boolean)) {
+                      rows.push(rowCells);
+                    }
+                    idx++;
+                  }
+                  continue;
+                }
+                idx++;
+              }
+              return columns.length > 0 && rows.length > 0 ? { columns, rows } : undefined;
+            };
+
+            const extractedTable = extractTables(normalizedSummary);
+
+            return {
+              ...curr,
+              subTasks: nextSubTasks,
+              status: completed?.status === 'completed' ? 'completed' : 'failed',
+              finishedAt,
+              aggregatedResult: {
+                summary: normalizedSummary,
+                bullets: (completed?.subTasks || []).map((s: any) => `${s.title}: ${s.summary || s.phase}`),
+                ...(extractedTable ? { table: extractedTable } : {}),
+                citations: (completed?.subTasks || []).map((s: any) => ({
+                  label: s.title,
+                  url: s.targetUrl,
+                })),
+                markdown: normalizedSummary,
+              },
+            };
+          });
+          const finalRun = useAgentStore.getState().runs.find((r) => r.id === data.runId) || liveRun;
+          options.onRunCompleted?.(finalRun);
+          sse.close();
+        };
+
+        sse.addEventListener('snapshot', (ev: MessageEvent) => {
+          const payload = JSON.parse(ev.data);
+          const snapRun = payload.run;
+          if (!snapRun) return;
+          if (snapRun.status !== 'running') {
+            finalizeLiveRun(snapRun);
+          }
+        });
+
+        sse.addEventListener('subtask_update', (ev: MessageEvent) => {
+          const payload = JSON.parse(ev.data);
+          const st = payload.subTask;
+          if (!st) return;
+          useAgentStore.getState().updateSubTask(data.runId, st.id, (curr) => ({
+            ...curr,
+            phase: st.phase,
+            progress: st.progress,
+            currentAction: st.currentAction,
+            extractedSummary: st.summary || curr.extractedSummary,
+          }));
+        });
+
+        sse.addEventListener('hitl_required', (ev: MessageEvent) => {
+          const payload = JSON.parse(ev.data);
+          useAgentStore.getState().enqueueHitl({
+            id: payload.hitlId,
+            runId: data.runId,
+            subTaskId: payload.subTaskId,
+            kind: 'sensitive_action',
+            risk: 'high',
+            title: 'Live Backend Guardrail',
+            description: payload.reason || 'Approval required by backend policy.',
+            targetUrl: '',
+            domain: 'carule-backend',
+            policyStatus: 'sensitive',
+            actionPreview: {
+              tool: 'orchestrator',
+              payloadSummary: payload.reason || 'Confirm action',
+            },
+            createdAt: nowTimeLabel(),
+          });
+        });
+
+        sse.addEventListener('run_completed', (ev: MessageEvent) => {
+          const payload = JSON.parse(ev.data);
+          finalizeLiveRun(payload.run);
+        });
+
+        sse.onerror = () => {
+          sse.close();
+        };
+
+        return liveRun;
       }
     } catch (err) {
       const message =
@@ -1345,6 +2448,14 @@ export const executeGoal = async (
 
 export const pauseSubTask = (runId: string, subTaskId: string) => {
   const key = `${runId}:${subTaskId}`;
+  const liveCtrl = liveWorkerControls.get(key);
+  if (liveCtrl) {
+    liveCtrl.paused = true;
+    void reportWorkerStep(useAgentStore.getState().backendUrl, runId, subTaskId, {
+      phase: 'paused',
+      currentAction: 'Paused by user',
+    });
+  }
   const ctrl = activeControllers.get(key);
   if (ctrl) {
     ctrl.paused = true;
@@ -1373,6 +2484,17 @@ export const resumeSubTask = (
   onCompleted?: (run: TaskRun) => void
 ) => {
   const key = `${runId}:${subTaskId}`;
+  const liveCtrl = liveWorkerControls.get(key);
+  if (liveCtrl && !liveCtrl.cancelled) {
+    liveCtrl.paused = false;
+    const waiters = liveCtrl.resumeWaiters.splice(0);
+    waiters.forEach((fn) => fn());
+    void reportWorkerStep(useAgentStore.getState().backendUrl, runId, subTaskId, {
+      phase: 'browser',
+      currentAction: 'Resumed BrowserView execution',
+    });
+    return;
+  }
   const ctrl = activeControllers.get(key);
   if (!ctrl || ctrl.cancelled) return;
   ctrl.paused = false;
@@ -1385,6 +2507,18 @@ export const cancelSubTask = (
   onCompleted?: (run: TaskRun) => void
 ) => {
   const key = `${runId}:${subTaskId}`;
+  const liveCtrl = liveWorkerControls.get(key);
+  if (liveCtrl) {
+    liveCtrl.cancelled = true;
+    liveCtrl.paused = false;
+    liveCtrl.resumeWaiters.splice(0).forEach((fn) => fn());
+    void reportWorkerStep(useAgentStore.getState().backendUrl, runId, subTaskId, {
+      phase: 'cancelled',
+      progress: 100,
+      currentAction: 'Cancelled by user',
+      step: { phase: 'cancelled', action: 'Cancelled by user' },
+    });
+  }
   const ctrl = activeControllers.get(key);
   if (ctrl) {
     ctrl.cancelled = true;
@@ -1410,6 +2544,7 @@ export const cancelSubTask = (
     currentAction: 'Cancelled by user',
     error: 'Cancelled before completion',
   }));
+  endWorkerLiveCapture(subTaskId);
   finalizeRunIfDone(runId, onCompleted);
 };
 
@@ -1473,6 +2608,11 @@ export const retrySubTask = (
   }));
   store.updateRun(runId, (r) => ({ ...r, status: 'running', finishedAt: undefined }));
 
+  if (store.executionMode === 'live' && typeof window !== 'undefined' && window.electronAPI?.neo) {
+    void executeWorkerOnRealBrowserView(runId, sub, run.spaceId, store.backendUrl);
+    return;
+  }
+
   activeControllers.set(key, {
     runId,
     subTaskId,
@@ -1486,6 +2626,7 @@ export const retrySubTask = (
     timer: null,
   });
 
+  beginWorkerLiveCapture(sub, run.spaceId);
   setTimeout(() => advanceSimulatedSubTask(key, onCompleted), 80);
 };
 
@@ -1502,6 +2643,27 @@ export const resolveHitl = async (
   hitlLookup.delete(hitlId);
 
   if (!coords) return;
+
+  if (hitlId.startsWith('hitl-stage-')) {
+    const resolver = liveStageHitlResolvers.get(hitlId);
+    if (resolver) {
+      liveStageHitlResolvers.delete(hitlId);
+      resolver(resolution);
+    }
+    return;
+  }
+
+  if (hitlId.startsWith('hitl-vault-')) {
+    if (resolution === 'approve' && item?.domain && typeof window !== 'undefined' && window.electronAPI?.vault?.autofill) {
+      const cred = store.vaultCredentials.find(
+        (c) => c.domain.toLowerCase() === item.domain.toLowerCase()
+      );
+      if (cred) {
+        await window.electronAPI.vault.autofill(cred.id, `watch-${coords.subTaskId}`).catch(() => {});
+      }
+    }
+    return;
+  }
 
   if (store.executionMode === 'live') {
     try {

@@ -3,7 +3,6 @@ import {
   Folder,
   Globe,
   Mic,
-  Monitor,
   Plus,
   Shield,
   Workflow,
@@ -14,11 +13,12 @@ import { useVoiceDictation } from '../../hooks/useVoiceDictation';
 import { SaaSComposer } from '../common/SaaSComposer';
 import { ModelSelector } from '../common/ModelSelector';
 import { SaaSSelect } from '../common/SaaSSelect';
-import type { ExecutionMode, SecurityPolicySettings } from '../../types/agent';
+import type { SecurityPolicySettings } from '../../types/agent';
 
 interface AntigravityPromptBarProps {
   onSubmitGoal: (goal: string) => void;
   compact?: boolean;
+  autoFocus?: boolean;
 }
 
 type PaletteMode = 'closed' | 'mention' | 'workflow';
@@ -38,11 +38,6 @@ const GUARDRAIL_CHOICES: Array<{
   { id: 'always_mutations', label: 'Strict' },
   { id: 'payments_and_submits', label: 'Guarded' },
   { id: 'minimal', label: 'Turbo' },
-];
-
-const RUNTIME_CHOICES: Array<{ id: ExecutionMode; label: string }> = [
-  { id: 'simulation', label: 'Simulated Browser' },
-  { id: 'live', label: 'Live Chromium' },
 ];
 
 const SITE_MENTIONS: PaletteItem[] = [
@@ -82,14 +77,13 @@ const WORKFLOW_ACTIONS: PaletteItem[] = [
 export const AntigravityPromptBar: React.FC<AntigravityPromptBarProps> = ({
   onSubmitGoal,
   compact = false,
+  autoFocus = false,
 }) => {
   const { selectedModel, setSelectedModel } = useBrowserStore();
   const {
     spaces,
     activeSpaceId,
     setActiveSpace,
-    executionMode,
-    setExecutionMode,
     securityPolicy,
     updateSecurityPolicy,
   } = useAgentStore();
@@ -100,6 +94,12 @@ export const AntigravityPromptBar: React.FC<AntigravityPromptBarProps> = ({
 
   const shellRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+
+  useEffect(() => {
+    if (!autoFocus) return;
+    const raf = requestAnimationFrame(() => textareaRef.current?.focus());
+    return () => cancelAnimationFrame(raf);
+  }, [autoFocus, compact]);
 
   const { isListening, isSupported: speechSupported, toggleListening } = useVoiceDictation({
     onTranscript: (transcript) =>
@@ -164,7 +164,7 @@ export const AntigravityPromptBar: React.FC<AntigravityPromptBarProps> = ({
       : `${value}${value && !value.endsWith(' ') ? ' ' : ''}${item.insertText}`;
     setValue(updated);
     setPaletteMode('closed');
-    textareaRef.current?.focus();
+    requestAnimationFrame(() => textareaRef.current?.focus());
   };
 
   const handleSend = () => {
@@ -174,6 +174,7 @@ export const AntigravityPromptBar: React.FC<AntigravityPromptBarProps> = ({
     setPaletteMode('closed');
     if (textareaRef.current) textareaRef.current.style.height = 'auto';
     onSubmitGoal(clean);
+    requestAnimationFrame(() => textareaRef.current?.focus());
   };
 
   const paletteNode =
@@ -209,27 +210,15 @@ export const AntigravityPromptBar: React.FC<AntigravityPromptBarProps> = ({
     ) : null;
 
   const topTrayNode = (
-    <>
-      <SaaSSelect
-        variant="tray"
-        ariaLabel="Execution environment"
-        title="Execution Environment"
-        icon={<Monitor size={12} />}
-        value={executionMode}
-        onChange={(v) => setExecutionMode(v as ExecutionMode)}
-        options={RUNTIME_CHOICES.map((rt) => ({ value: rt.id, label: rt.label }))}
-      />
-
-      <SaaSSelect
-        variant="tray"
-        ariaLabel="Workspace space"
-        title="Workspace Space Partition"
-        icon={<Folder size={12} />}
-        value={activeSpace.id}
-        onChange={setActiveSpace}
-        options={spaces.map((sp) => ({ value: sp.id, label: sp.name }))}
-      />
-    </>
+    <SaaSSelect
+      variant="tray"
+      ariaLabel="Workspace space"
+      title="Workspace Space Partition"
+      icon={<Folder size={12} />}
+      value={activeSpace.id}
+      onChange={setActiveSpace}
+      options={spaces.map((sp) => ({ value: sp.id, label: sp.name }))}
+    />
   );
 
   return (

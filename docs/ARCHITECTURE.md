@@ -64,15 +64,15 @@ flowchart TD
         UrlPolicy["url-policy.js - SSRF & Loopback Block"]
         Guardrails["guardrails.service.js - Sensitive Intercept"]
         Obstacle["obstacle.service.js - Popups & CAPTCHA"]
-        Infisical["@infisical/sdk Credential Vault"]
+        LocalVault["Local safeStorage Credential Vault"]
     end
 
-    subgraph Persistence_Layer["Database Layer (MongoDB)"]
-        Mongoose["db.js"]
+    subgraph Persistence_Layer["Local Persistence Layer (SQLite + Skill Cache)"]
+        SQLite["db.js - Embedded SQLite"]
         SessionModel["session.model.js"]
         InteractionModel["interaction.model.js"]
         TaskStepModel["task-step.model.js"]
-        KnowledgeModel["knowledge.model.js"]
+        SkillCache["skill-replay.js - Fast-Replay Cache"]
     end
 
     DesktopUI --> Server
@@ -93,10 +93,10 @@ flowchart TD
     CritiqueAgent --> Obstacle
     Orchestrator --> UrlPolicy
     Orchestrator --> Guardrails --> HITLModal
-    ActionsSkill --> Infisical
+    ActionsSkill --> LocalVault
     Orchestrator --> GoalReview
-    Orchestrator --> Mongoose
-    Mongoose --> SessionModel & InteractionModel & TaskStepModel & KnowledgeModel
+    Orchestrator --> SQLite
+    SQLite --> SessionModel & InteractionModel & TaskStepModel & SkillCache
     BrowserService -.->|"Injected In-Page"| Overlay
 ```
 
@@ -105,16 +105,16 @@ flowchart TD
 ## 3. Core Platform Capabilities & Technology Stack
 
 ### Target Full-System Feature Modules
-1. **Browser Automation Core**: Launch and manage dedicated Chromium instances via Playwright with persistent session storage (`./browser_storage`), complemented in the desktop app by native Electron `BrowserView` tabs.
+1. **Browser Automation Core**: Launch and manage dedicated Chromium instances via Playwright with persistent local session storage (`./browser_storage`), complemented in the desktop app by a unified Electron `BrowserView` for zero-reload live card previews and full-screen Watch mode, plus CDP `Page.startScreencast` and `Emulation.setFocusEmulationEnabled` for real-time streaming.
 2. **Concurrent Multitasking & Context Pool**: Isolated Playwright `BrowserContext` pool supervised by `orchestrator.service.js` and `task-context.js` so multiple task agents execute independent subtasks in parallel without context cross-contamination.
 3. **LLM Client & Tool-Calling Engine**: OpenRouter integration configured for structured tool calling and schema-validated tool execution with **Llama 3.3**.
 4. **Tri-Agent Orchestrator Loop**: State machine coordinating the **Planner Agent** (goal decomposition), **Browser Agent** (step execution via `Tools`), and **Critique Agent** (post-action verification, `RecoveryEngine`, `ObstacleService`, and `GoalReview`).
 5. **DOM Tagging & Basic Action Skills**: Unique `mmid` element tagging (`dom.skill.js`), compact semantic DOM snapshots, and essential primitives (click, type, inspect, navigate).
 6. **Human-Like Input Dynamics**: Smooth Bézier-curve pointer trajectories and inertial scrolling (`actions.skill.js`) for reliable interaction on dynamic web apps.
-7. **Infisical Credential Vault & Auto-Login**: `@infisical/sdk` integration retrieving credentials cleanly at execution time and filling auth forms without exposing plaintext secrets to the LLM context.
+7. **Local Credential Vault & Auto-Login**: OS-backed `safeStorage` local credential vault inside the browser, gated by user-configured domain/action permissions, filling auth forms without exposing plaintext secrets to the LLM context.
 8. **Workspace & Document Automation**: 21 specialized tools covering web navigation plus Google Docs, Sheets, Slides, Office 365, and PDF extraction/generation.
 9. **In-Browser Web Speech Voice Widget**: On-page `overlay.js` + client Web Speech API (`SpeechRecognition` / `webkitSpeechRecognition`) for hands-free task triggers and verbal feedback.
-10. **Security Guardrails & Persistence**: SSRF/loopback IP blocking (`url-policy.js`), sensitive-action HITL modal confirmation (`guardrails.service.js`), obstacle handling (popups/CAPTCHAs), and MongoDB/Mongoose persistence across `Session`, `Interaction`, `TaskStep`, and `Knowledge` collections.
+10. **Security Guardrails, Token Optimization & Local Persistence**: SSRF/loopback IP blocking (`url-policy.js`), sensitive-action HITL modal confirmation (`guardrails.service.js`), obstacle handling (popups/CAPTCHAs), Skill fast-replay to minimize token usage on repetitive workflows, and embedded SQLite local persistence (`Session`, `Interaction`, `TaskStep`, and `Skill` records) with no external database.
 
 ### Active Frontend & Desktop Tech Stack (Implemented in Repo)
 | Layer | Technology | Role in Current Workspace |
@@ -185,12 +185,13 @@ flowchart TD
 
 | Component | Status | Notes |
 | :--- | :--- | :--- |
-| **Electron Desktop & React UI Shell** | Implemented | `electron/main.ts`, `electron/preload.ts`, `AppShell`, `SlidingTitleBar`, `TopTabsBar`, `TopNavBar`, `ZenCenter`, `ProfilePage`, WCAG accessibility & dark/light theming |
+| **Electron Desktop & React UI Shell** | Implemented | `electron/main.ts`, `electron/preload.ts`, `AppShell`, `SlidingTitleBar`, `TopTabsBar`, `TopNavBar`, `ZenCenter`, Chrome-style tabbed `ProfilePage`, unified `persist:carule-default` partition + Space isolation + cleaned User-Agent, WCAG accessibility & dark/light theming |
 | **Encyclopedic Search View** | Implemented | `SearchResultsView.tsx` + `searchEngine.ts` (live Wikipedia/Wikimedia API queries + `<dialog>` lightbox + filters + Knowledge Card) |
-| **Copilot & Split-View Frontend Shell** | UI Implemented (Simulated Execution) | `AIChatSidebar.tsx`, `AIChatPage.tsx`, `MultiBrowserPage.tsx` (`50/50`, `70/30`, `30/70`, container-responsive layout, Pause/Resume/Stop UI) |
-| **Backend API (`Port 8000`) & Orchestrator** | Planned | `server.js`, `orchestrator.service.js`, `task-context.js`, `session.state.js`, `token.manager.js` |
-| **Playwright `BrowserContext` Pool & 21 Skills/Tools** | Planned | `browser.service.js` (`./browser_storage`), `dom.skill.js`, `actions.skill.js`, `media.skill.js`, Google Workspace / Office / PDF tools |
-| **OpenRouter (Llama 3.3) Tri-Agent Loop** | Planned | `PlannerAgent`, `BrowserAgent`, `CritiqueAgent`, `RecoveryEngine`, `GoalReview` |
-| **Infisical Vault, SSRF Policy & HITL Guardrails** | Planned | `@infisical/sdk`, `url-policy.js`, `guardrails.service.js`, `obstacle.service.js` |
-| **MongoDB Persistence Layer** | Planned | `SessionModel`, `InteractionModel`, `TaskStepModel`, `KnowledgeModel` |
-| **Unified Concurrent Task Monitor & Evaluation Harness** | Planned | Live multi-agent progress panel, cross-session aggregator, and sequential vs. concurrent benchmark suite |
+| **CDP Neo Execution Primitives** | Implemented | `electron/neoPrimitives.ts` (`snapshot` `[ref=eN]` across top frame + iframes, full mouse/pointer actions `click`, `dblclick`, `rightClick`, `middleClick`, `longPress`, `clickAt`, `drag`, 4-way `scroll`, keyboard/clipboard `type`, `fill`, `press`, `hotkey`, `paste`, `select`, `upload`, `media`, `goBack`/`goForward`/`reload`, `page.screenshot()`, native dialog handling, `waitForSettle`, `read`, `grep`, 30s sandboxed `run`, `attachTakeoverWatcher`, benign `ERR_ABORTED`/`-3` tolerance) |
+| **Copilot & Split-View Dual-Mode Execution** | Implemented | `AIChatSidebar.tsx` (scoped to Single Browser, 18-step Mode 1 CDP loop + `runControlMap` Pause/Stop + `AbortController`), `MultiBrowserPage.tsx` (instant `Orchestrator · Thinking...` card, AI semantic `decomposeWithLLM` + `CARULE_GROUNDED_IDENTITY`, Stage 1 parallel → Stage 2 HITL-gated CDP workers, sanitized `EndSummaryCard` table + `Save as Skill`, zero-reload `BrowserWatchPanel` + `Take over`, `RunsDrawer` filtered to multi-agent runs) |
+| **Backend API (`Port 8000`) & Layered Orchestrator** | Implemented | Auto-started from `electron/main.ts`; modular `server/` (`config/`, `middleware/`, `routes/`, `services/`, `security/`, `providers/`, `db/`) with AI-driven `decomposeWithLLM` (`directReply` + Stage 1→2 DAG), REST, `EventSource` SSE, and `POST /mcp` JSON-RPC 2.0 |
+| **Multi-Provider Registry & Cross-Provider Routing** | Implemented | `server/providers/providerRegistry.mjs`, `llmProvider.mjs`, `agyAcpClient.mjs` (`agy acp --stdio` daemon `~2.85s`, `claude-cli`, `codex-cli`, `openrouter`, `anthropic`, `openai`), per-provider SQLite `provider_configs` + custom `baseUrl`, `GET /api/providers`, `POST /api/providers/:id/test`, `GET /api/models/all`, and cross-provider `ModelSelector` + `providerId:modelId` routing |
+| **`safeStorage` Vault, SSRF Policy & HITL Guardrails** | Implemented | `electron/vault.ts` (OS-encrypted zero-exposure autofill + `tryVaultAutofillOnTab`), `server/security/urlPolicy.mjs` (SSRF & loopback gate), `server/services/hitlService.mjs` + `GuardrailModal.tsx` |
+| **Embedded SQLite Persistence & Skill Replay** | Implemented | `server/db/` (`WAL` + `PRAGMA foreign_keys = ON` + migrations v1–v3 for `sessions`, `runs`, `subtasks`, `task_steps`, `hitl_events`, `skills`, `settings`, `provider_configs`), SQLite single source of truth (`hydrateFromBackend`), and `os.tmpdir()/carule-neo` temp snapshot pruning |
+| **Automated Tests & Multi-Trial Benchmark** | Implemented | `npm test` (`13/13` `node --test` integration tests passing) and `npm run benchmark` (`docs/BENCHMARK_RESULTS.md`: `590 ms` seq vs `317 ms` conc, `1.86×` speedup across 3 warmup-isolated trials) |
+| **Remaining Optional / Future Extensions** | Planned | Server-side headless Playwright `BrowserContext` pool (`S-37` Electron `will-download` handler + `M-41`/`M-44` invoice/export workflows) and extended Docs/Slides/PDF macros beyond Google Sheets TSV paste |

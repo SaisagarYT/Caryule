@@ -190,7 +190,15 @@
   display: flex;
   align-items: center;
   gap: 6px;
+}
+
+.saas-composer-tools-left {
+  flex: 1;
   min-width: 0;
+}
+
+.saas-composer-tools-right {
+  flex-shrink: 0;
 }
 
 /* Shared Tight-Fit Borderless Selectors & Ghost Controls */

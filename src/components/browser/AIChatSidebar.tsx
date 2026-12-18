@@ -15,7 +15,7 @@ import {
   Paperclip,
   Check,
   Globe,
-  Sparkles,
+  Cpu,
   FileText,
   Mic,
   Pause,
@@ -27,13 +27,14 @@ import { useVoiceDictation } from '../../hooks/useVoiceDictation';
 import { ModelSelector } from '../common/ModelSelector';
 import { SaaSComposer } from '../common/SaaSComposer';
 import {
-  cancelSubTask,
+  cancelRun,
   executeGoal,
-  pauseSubTask,
-  resumeSubTask,
+  pauseRun,
+  resumeRun,
 } from '../../services/agentApi';
 import type { TabChatMessage, TaskRun } from '../../types/agent';
 import { ConcurrentRunView } from './ConcurrentRunView';
+import { MarkdownView } from '../common/MarkdownView';
 import './AIChatSidebar.css';
 
 interface SourceItem {
@@ -92,12 +93,6 @@ const BotStateIcon: React.FC<{ isRunning: boolean; isPaused: boolean }> = ({ isR
         />
         {/* Inner pupil circle with subtle organic breathing */}
         <circle cx="12" cy="9" r="3" fill="var(--attention)" className="bot-state-pupil" />
-        {/* Top-right sparkle star */}
-        <path
-          d="M19 1.5L19.6 3.4L21.5 4L19.6 4.6L19 6.5L18.4 4.6L16.5 4L18.4 3.4L19 1.5Z"
-          fill="var(--attention)"
-          className="bot-state-sparkle"
-        />
       </svg>
     </div>
   );
@@ -296,7 +291,7 @@ export const AIChatSidebar: React.FC = () => {
     return realSources;
   };
 
-  // Clear activeRunningPrompt when active run completes
+  // Refocus textarea cleanly when an active run finishes so the user never has to re-click
   useEffect(() => {
     if (
       activeRun &&
@@ -305,6 +300,7 @@ export const AIChatSidebar: React.FC = () => {
         activeRun.status === 'cancelled')
     ) {
       setActiveRunningPrompt('');
+      requestAnimationFrame(() => textareaRef.current?.focus());
     }
   }, [activeRun]);
 
@@ -366,43 +362,24 @@ export const AIChatSidebar: React.FC = () => {
     }
 
     void launchGoalRun(query, effectiveContext, false);
+    requestAnimationFrame(() => textareaRef.current?.focus());
   };
 
-  // Cancel all remaining subtasks in the current run
+  // Cancel all remaining subtasks or active single-tab run
   const handleStop = () => {
     if (activeRun) {
-      activeRun.subTasks
-        .filter(
-          (s) =>
-            s.phase === 'planner' ||
-            s.phase === 'browser' ||
-            s.phase === 'critique' ||
-            s.phase === 'recovery' ||
-            s.phase === 'paused' ||
-            s.phase === 'waiting_hitl'
-        )
-        .forEach((s) => cancelSubTask(activeRun.id, s.id));
+      cancelRun(activeRun.id);
     }
     setActiveRunningPrompt('');
   };
 
-  // Pause / Resume all active subtasks of the current run
+  // Pause / Resume active run (works for both multi-worker and single-tab action loops)
   const togglePause = () => {
     if (!activeRun) return;
     if (agentStatus === 'running') {
-      activeRun.subTasks
-        .filter(
-          (s) =>
-            s.phase === 'planner' ||
-            s.phase === 'browser' ||
-            s.phase === 'critique' ||
-            s.phase === 'recovery'
-        )
-        .forEach((s) => pauseSubTask(activeRun.id, s.id));
+      pauseRun(activeRun.id);
     } else if (agentStatus === 'paused') {
-      activeRun.subTasks
-        .filter((s) => s.phase === 'paused')
-        .forEach((s) => resumeSubTask(activeRun.id, s.id));
+      resumeRun(activeRun.id);
     }
   };
 
@@ -561,6 +538,54 @@ export const AIChatSidebar: React.FC = () => {
   const activeSessionTitle =
     messages.find((m) => m.role === 'user')?.text?.slice(0, 22) || 'New AI Chat';
 
+  const [sidebarWidth, setSidebarWidth] = useState<number>(() => {
+    try {
+      const saved = Number(localStorage.getItem('carule-sidechat-width'));
+      if (Number.isFinite(saved) && saved >= 280 && saved <= 680) return saved;
+    } catch {
+      // ignore storage errors
+    }
+    return 340;
+  });
+  const [isResizing, setIsResizing] = useState(false);
+
+  const clampSidebarWidth = (next: number) => {
+    const maxAllowed = Math.min(
+      680,
+      typeof window !== 'undefined' ? Math.max(320, window.innerWidth - 340) : 680
+    );
+    return Math.round(Math.max(280, Math.min(maxAllowed, next)));
+  };
+
+  const handleResizePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    const startX = e.clientX;
+    const startWidth = sidebarWidth;
+    setIsResizing(true);
+    let latestWidth = startWidth;
+
+    const onPointerMove = (moveEv: PointerEvent) => {
+      latestWidth = clampSidebarWidth(startWidth + (startX - moveEv.clientX));
+      setSidebarWidth(latestWidth);
+    };
+
+    const finishResize = () => {
+      setIsResizing(false);
+      window.removeEventListener('pointermove', onPointerMove);
+      window.removeEventListener('pointerup', finishResize);
+      window.removeEventListener('pointercancel', finishResize);
+      try {
+        localStorage.setItem('carule-sidechat-width', String(latestWidth));
+      } catch {
+        // ignore storage errors
+      }
+    };
+
+    window.addEventListener('pointermove', onPointerMove);
+    window.addEventListener('pointerup', finishResize);
+    window.addEventListener('pointercancel', finishResize);
+  };
+
   return (
     <motion.aside
       className="ai-chat-sidebar-wrapper"
@@ -570,8 +595,43 @@ export const AIChatSidebar: React.FC = () => {
       transition={{ type: 'spring', stiffness: 320, damping: 30 }}
       aria-label="Agentic Chat Drawer"
     >
+      {isResizing && <div className="ai-sidebar-drag-overlay" aria-hidden="true" />}
+      <div
+        role="separator"
+        aria-orientation="vertical"
+        aria-label="Resize sidechat width"
+        aria-valuenow={sidebarWidth}
+        aria-valuemin={280}
+        aria-valuemax={680}
+        tabIndex={0}
+        title="Drag to resize · Double-click to reset"
+        className={`ai-sidebar-resize-handle ${isResizing ? 'is-dragging' : ''}`}
+        onPointerDown={handleResizePointerDown}
+        onDoubleClick={() => {
+          setSidebarWidth(340);
+          try {
+            localStorage.setItem('carule-sidechat-width', '340');
+          } catch {
+            // ignore
+          }
+        }}
+        onKeyDown={(e) => {
+          if (e.key === 'ArrowLeft') {
+            e.preventDefault();
+            const next = clampSidebarWidth(sidebarWidth + 24);
+            setSidebarWidth(next);
+            localStorage.setItem('carule-sidechat-width', String(next));
+          } else if (e.key === 'ArrowRight') {
+            e.preventDefault();
+            const next = clampSidebarWidth(sidebarWidth - 24);
+            setSidebarWidth(next);
+            localStorage.setItem('carule-sidechat-width', String(next));
+          }
+        }}
+      />
       <motion.div
         className="ai-chat-sidebar-card clean-chat-theme"
+        style={{ width: sidebarWidth }}
         initial={{ x: 60, opacity: 0 }}
         animate={{ x: 0, opacity: 1 }}
         exit={{ x: 60, opacity: 0 }}
@@ -703,7 +763,7 @@ export const AIChatSidebar: React.FC = () => {
           {messages.length === 0 && (
             <div className="clean-empty-state">
               <div className="clean-empty-icon-wrap">
-                <Sparkles size={18} className="text-[var(--text-2)]" />
+                <Cpu size={18} className="text-[var(--text-2)]" />
               </div>
               <h2 className="clean-empty-title">What would you like to explore?</h2>
               <p className="clean-empty-subtitle">
@@ -869,7 +929,7 @@ export const AIChatSidebar: React.FC = () => {
                 )}
 
                 {/* Legacy Assistant Prose */}
-                {m.text && <p className="clean-assistant-intro">{m.text}</p>}
+                {m.text && <MarkdownView content={m.text} />}
 
                 {/* Structured Sections */}
                 {m.sections &&
@@ -1107,16 +1167,6 @@ export const AIChatSidebar: React.FC = () => {
                   </button>
                 </div>
               )
-            }
-            bodyContent={
-              agentStatus !== 'idle' ? (
-                <div className="prompt-running-display">
-                  <span className="prompt-running-cursor" aria-hidden="true" />
-                  <span className="prompt-running-text">
-                    {renderHighlightedPrompt(activeRunningPrompt || input)}
-                  </span>
-                </div>
-              ) : undefined
             }
             leftTools={
               <>

@@ -1,18 +1,19 @@
-import React, { Suspense, lazy, useEffect, useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   ArrowLeft,
   ArrowRight,
   ExternalLink,
   Globe,
+  Hand,
   Lock,
+  Play,
   RotateCw,
 } from 'lucide-react';
 import { isSearchQueryUrl } from '../../services/searchEngine';
 import { useAgentStore } from '../../store/useAgentStore';
 import { PixelMatrix } from '../common/PixelMatrix';
+import SearchResultsView from '../browser/SearchResultsView';
 import type { SubTask } from '../../types/agent';
-
-const SearchResultsView = lazy(() => import('../browser/SearchResultsView'));
 
 const BLOCKED_EMBED_HOSTS = [
   'github.com',
@@ -42,15 +43,20 @@ const isLikelyEmbedBlocked = (url: string): boolean => {
 interface BrowserWatchPanelProps {
   subTask: SubTask;
   onOpenInMainTab: (url: string, title: string) => void;
+  onTakeOver?: () => void;
+  onResumeAgent?: () => void;
 }
 
 export const BrowserWatchPanel: React.FC<BrowserWatchPanelProps> = ({
   subTask,
   onOpenInMainTab,
+  onTakeOver,
+  onResumeAgent,
 }) => {
   const viewportRef = useRef<HTMLDivElement>(null);
   const lastNavigatedRef = useRef<string>('');
   const pendingHitlCount = useAgentStore((s) => s.pendingHitl.length);
+  const showWorkingBanner = useAgentStore((s) => s.securityPolicy.showWorkingBanner);
 
   const [refreshTick, setRefreshTick] = useState(0);
   const [navState, setNavState] = useState<{
@@ -116,15 +122,18 @@ export const BrowserWatchPanel: React.FC<BrowserWatchPanelProps> = ({
       });
     });
 
-    const targetKey = `${watchTabId}::${subTask.targetUrl}`;
-    if (lastNavigatedRef.current !== targetKey) {
-      lastNavigatedRef.current = targetKey;
-      api.navigate(watchTabId, subTask.targetUrl);
-    }
-
+    let showTimer: ReturnType<typeof setTimeout> | null = null;
     if (pendingHitlCount === 0) {
-      syncBounds();
-      api.showWebview(watchTabId);
+      showTimer = setTimeout(() => {
+        syncBounds();
+        const targetKey = `${watchTabId}::${subTask.targetUrl}`;
+        if (lastNavigatedRef.current !== targetKey) {
+          lastNavigatedRef.current = targetKey;
+          api.navigate(watchTabId, subTask.targetUrl);
+        } else {
+          api.showWebview(watchTabId);
+        }
+      }, 220);
     } else {
       api.hideWebview();
     }
@@ -137,6 +146,7 @@ export const BrowserWatchPanel: React.FC<BrowserWatchPanelProps> = ({
     window.addEventListener('resize', syncBounds);
 
     return () => {
+      if (showTimer) clearTimeout(showTimer);
       window.removeEventListener('resize', syncBounds);
       observer?.disconnect();
       unsubscribe();
@@ -161,11 +171,19 @@ export const BrowserWatchPanel: React.FC<BrowserWatchPanelProps> = ({
   const recentSteps = subTask.steps.slice(-4);
   const showToolbarActions = useNativeBrowser || !blocked;
   const showLoadingLine = navState.isLoading || isRunning;
+  const isPaused = subTask.phase === 'paused';
+  const showWorkingOverlay = (isRunning && showWorkingBanner) || isPaused;
+  const workingStepCaption =
+    subTask.steps[subTask.steps.length - 1]?.humanCaption ||
+    subTask.currentAction ||
+    `Working on ${subTask.targetApp}`;
 
   return (
     <div className="ex-watch-full-stage">
       <section
-        className="saas-tray ex-browser-frame-tray"
+        className={`saas-tray ex-browser-frame-tray ${
+          isRunning && showWorkingBanner ? 'is-agent-working' : ''
+        } ${isPaused ? 'is-agent-paused' : ''}`}
         aria-label={`Watching ${subTask.targetApp}`}
       >
         {/* Top Browser Chrome Tray Strip */}
@@ -212,6 +230,17 @@ export const BrowserWatchPanel: React.FC<BrowserWatchPanelProps> = ({
             )}
           </div>
 
+          {useNativeBrowser && showWorkingOverlay && (
+            <button
+              type="button"
+              className={`ex-takeover-chrome-btn ${isPaused ? 'is-paused' : ''}`}
+              onClick={isPaused ? onResumeAgent : onTakeOver}
+            >
+              {isPaused ? <Play size={12} /> : <Hand size={12} />}
+              <span>{isPaused ? 'Resume Carule' : 'Take over'}</span>
+            </button>
+          )}
+
           {showToolbarActions && (
             <div className="ex-watch-browser-controls">
               <button
@@ -256,9 +285,7 @@ export const BrowserWatchPanel: React.FC<BrowserWatchPanelProps> = ({
               </span>
             </div>
           ) : isSearch ? (
-            <Suspense fallback={<div className="p-5 text-xs text-[var(--text-3)]">Loading search view...</div>}>
-              <SearchResultsView key={`${subTask.id}-${refreshTick}`} url={subTask.targetUrl} />
-            </Suspense>
+            <SearchResultsView key={`${subTask.id}-${refreshTick}`} url={subTask.targetUrl} />
           ) : blocked ? (
             <div className="ex-watch-session-stage">
               <div className="saas-tray ex-watch-session-tray">
@@ -329,6 +356,37 @@ export const BrowserWatchPanel: React.FC<BrowserWatchPanelProps> = ({
               title={subTask.targetApp}
               sandbox="allow-scripts allow-same-origin allow-forms allow-popups"
             />
+          )}
+
+          {!useNativeBrowser && showWorkingOverlay && (onTakeOver || onResumeAgent) && (
+            <div
+              className={`ex-takeover-pill-wrap ${isPaused ? 'is-paused' : ''}`}
+              role="status"
+              aria-live="polite"
+            >
+              <div className="ex-takeover-pill-status">
+                <span className="ex-takeover-dot" aria-hidden="true" />
+                <div className="ex-takeover-copy">
+                  <span className="ex-takeover-title">
+                    {isPaused ? 'Paused — you have control' : 'Carule is working on this page'}
+                  </span>
+                  {!isPaused && (
+                    <span className="ex-takeover-sub" title={workingStepCaption}>
+                      {workingStepCaption}
+                    </span>
+                  )}
+                </div>
+              </div>
+
+              <button
+                type="button"
+                className="ex-takeover-cta"
+                onClick={isPaused ? onResumeAgent : onTakeOver}
+              >
+                {isPaused ? <Play size={12} /> : <Hand size={12} />}
+                <span>{isPaused ? 'Resume Carule' : 'Take over'}</span>
+              </button>
+            </div>
           )}
         </div>
       </section>

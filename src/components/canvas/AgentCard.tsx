@@ -10,6 +10,7 @@ import {
   Terminal,
 } from 'lucide-react';
 import { PixelMatrix } from '../common/PixelMatrix';
+import { WorkerPagePreview } from './WorkerPagePreview';
 import type { SubTask, TaskPhase } from '../../types/agent';
 
 export type NodeMenuSection = 'plan' | 'tokens' | 'recording' | 'logs';
@@ -130,6 +131,8 @@ export const AgentCard: React.FC<AgentCardProps> = ({
 
       {/* Crisp Elevated Inner Card */}
       <div className="saas-tray-card ex-worker-card-body">
+        <WorkerPagePreview subTask={subTask} isRunning={isRunning} onWatch={onWatch} />
+
         <div className="ex-worker-main-row">
           <div className="ex-worker-copy">
             <div className="ex-worker-host" title={subTask.targetUrl}>

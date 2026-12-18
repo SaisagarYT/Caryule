@@ -17,6 +17,14 @@ export interface NavigationState {
   favicon?: string;
 }
 
+export interface WorkerFrameUpdate {
+  subTaskId: string;
+  frameDataUrl: string;
+  favicon?: string;
+  url?: string;
+  title?: string;
+}
+
 contextBridge.exposeInMainWorld('electronAPI', {
   navigate: (tabId: string, url: string) => ipcRenderer.send('browser:navigate', { tabId, url }),
   switchTab: (tabId: string) => ipcRenderer.send('browser:switch-tab', tabId),
@@ -40,6 +48,48 @@ contextBridge.exposeInMainWorld('electronAPI', {
     return () => {
       ipcRenderer.removeListener('browser:open-new-tab', subscription);
     };
+  },
+  // Real Worker Offscreen Capture Streaming
+  startWorkerCapture: (payload: { subTaskId: string; url: string; spaceId?: string }) =>
+    ipcRenderer.send('worker:start-capture', payload),
+  stopWorkerCapture: (subTaskId: string) => ipcRenderer.send('worker:stop-capture', subTaskId),
+  onWorkerFrame: (callback: (payload: WorkerFrameUpdate) => void) => {
+    const subscription = (_event: unknown, payload: WorkerFrameUpdate) => callback(payload);
+    ipcRenderer.on('worker:frame-update', subscription);
+    return () => {
+      ipcRenderer.removeListener('worker:frame-update', subscription);
+    };
+  },
+  onHumanTakeover: (callback: (payload: { subTaskId: string }) => void) => {
+    const subscription = (_event: unknown, payload: { subTaskId: string }) => callback(payload);
+    ipcRenderer.on('worker:human-takeover', subscription);
+    return () => {
+      ipcRenderer.removeListener('worker:human-takeover', subscription);
+    };
+  },
+  // Neo-inspired Browser Primitives
+  neo: {
+    snapshot: (tabId?: string) => ipcRenderer.invoke('neo:snapshot', tabId),
+    act: (action: Record<string, unknown>, tabId?: string) =>
+      ipcRenderer.invoke('neo:act', { tabId, action }),
+    read: (tabId?: string) => ipcRenderer.invoke('neo:read', tabId),
+    grep: (pattern: string, tabId?: string) => ipcRenderer.invoke('neo:grep', { tabId, pattern }),
+    navigate: (url: string, tabId?: string) => ipcRenderer.invoke('neo:navigate', { tabId, url }),
+    run: (script: string, tabId?: string, timeoutMs?: number) =>
+      ipcRenderer.invoke('neo:run', { tabId, script, timeoutMs }),
+  },
+  vault: {
+    save: (payload: {
+      id: string;
+      domain: string;
+      username: string;
+      password: string;
+      spaceId: string;
+      permission: string;
+    }) => ipcRenderer.invoke('vault:save', payload),
+    list: () => ipcRenderer.invoke('vault:list'),
+    remove: (id: string) => ipcRenderer.invoke('vault:remove', id),
+    autofill: (id: string, tabId?: string) => ipcRenderer.invoke('vault:autofill', { id, tabId }),
   },
   // Window Management Controls
   minimizeWindow: () => ipcRenderer.send('window:minimize'),

@@ -1,6 +1,6 @@
 # Carule UI Design & Interactive Orchestration Plan (Excalidraw-Aligned)
 
-> **Status:** Updated from `carule-excalidraw.excalidraw` — **Awaiting your approval before implementing code.**  
+> **Status:** Implemented (Phases 1–4 Complete, including `WorkerPagePreview`, `BrowserWatchPanel` with `Take over`, `EndSummaryCard` with `Save as Skill`, `RunsDrawer`, and 2-column `Recording` visual replay).  
 > **Scope:** Aligns Carule's Multitasking & Multi-Agent UI directly with your Excalidraw blueprint (`Separate Execution`, `Parallel Execution`, `Coordinated Execution`, `watch → Browser`, `... Menu`, and the `Antigravity-style Prompt Bar`) while honoring Carule's monochrome lifted-graphite theme.
 
 ---

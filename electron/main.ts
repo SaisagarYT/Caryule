@@ -1,7 +1,25 @@
 import electron from 'electron';
 import type { BrowserWindow as BrowserWindowType, BrowserView as BrowserViewType } from 'electron';
+import { spawn, type ChildProcess } from 'node:child_process';
 import path from 'path';
 import { fileURLToPath } from 'url';
+import {
+  actOnPage,
+  attachTakeoverWatcher,
+  grepPage,
+  navigateAndSettle,
+  readPageMarkdown,
+  runPageScript,
+  takeSnapshot,
+  type ActInput,
+} from './neoPrimitives';
+import {
+  autofillVaultCredential,
+  listVaultMetadata,
+  removeVaultSecret,
+  saveVaultSecret,
+  type VaultSaveInput,
+} from './vault';
 
 const app = typeof electron === 'object' ? electron.app : undefined;
 const BrowserWindow = typeof electron === 'object' ? electron.BrowserWindow : undefined;
@@ -17,21 +35,130 @@ process.env.VITE_PUBLIC = app?.isPackaged
   ? process.env.DIST
   : path.join(process.env.DIST, '../public');
 
+interface WorkerCaptureEntry {
+  tabId: string;
+  timer: ReturnType<typeof setInterval>;
+  lastSentAt: number;
+  latestFavicon?: string;
+}
+
 let mainWindow: BrowserWindowType | null = null;
+let captureHostWindow: BrowserWindowType | null = null;
+let embeddedServer: ChildProcess | null = null;
+
+async function ensureEmbeddedServer() {
+  try {
+    const res = await fetch('http://127.0.0.1:8000/health');
+    if (res.ok) return; // Already running
+  } catch {
+    // Not running yet — start it automatically
+  }
+  const serverEntry = path.join(__dirname, '../server/index.mjs');
+  embeddedServer = spawn(process.execPath, [serverEntry], {
+    env: { ...process.env, ELECTRON_RUN_AS_NODE: '1', PORT: '8000' },
+    stdio: 'ignore',
+  });
+  embeddedServer.on('exit', () => {
+    embeddedServer = null;
+  });
+
+  // Wait briefly for Port 8000 to bind before opening the renderer window so initial UI fetches succeed
+  for (let i = 0; i < 40; i++) {
+    await new Promise((r) => setTimeout(r, 75));
+    try {
+      const res = await fetch('http://127.0.0.1:8000/health');
+      if (res.ok) return;
+    } catch {
+      // still starting
+    }
+  }
+}
 const tabViews = new Map<string, BrowserViewType>();
+const tabTargetUrls = new Map<string, string>();
+const workerCaptures = new Map<string, WorkerCaptureEntry>();
 let activeTabId: string | null = null;
 let currentBounds = { x: 62, y: 78, width: 1200, height: 750 };
 let isWebviewVisible = false;
 
-function createTabView(tabId: string): BrowserViewType {
+function getCaptureHostWindow(): BrowserWindowType | null {
+  if (!BrowserWindow) return null;
+  if (captureHostWindow && !captureHostWindow.isDestroyed()) {
+    return captureHostWindow;
+  }
+  captureHostWindow = new BrowserWindow({
+    show: false,
+    width: 1024,
+    height: 640,
+    webPreferences: {
+      offscreen: true,
+      nodeIntegration: false,
+      contextIsolation: true,
+      sandbox: true,
+      backgroundThrottling: false,
+    },
+  });
+  captureHostWindow.setMaxListeners(30);
+  return captureHostWindow;
+}
+
+function resolveWorkerCaptureUrl(rawUrl: string): string | null {
+  const trimmed = (rawUrl || '').trim();
+  if (!trimmed) return null;
+  if (trimmed.startsWith('carule://')) {
+    try {
+      const parsed = new URL(trimmed.replace('carule://', 'https://carule.local/'));
+      const q = parsed.searchParams.get('q') || '';
+      if (!q) return null;
+      if (q.toLowerCase().includes('wikipedia') || trimmed.toLowerCase().includes('wikipedia')) {
+        return `https://en.wikipedia.org/w/index.php?search=${encodeURIComponent(q)}`;
+      }
+      return `https://duckduckgo.com/?q=${encodeURIComponent(q)}`;
+    } catch {
+      return null;
+    }
+  }
+  try {
+    const parsed = new URL(trimmed.startsWith('http') ? trimmed : `https://${trimmed}`);
+    if (parsed.hostname.endsWith('.local')) return null;
+    return parsed.toString();
+  } catch {
+    return null;
+  }
+}
+
+function stopWorkerCapture(subTaskId: string) {
+  const entry = workerCaptures.get(subTaskId);
+  if (!entry) return;
+  clearInterval(entry.timer);
+  workerCaptures.delete(subTaskId);
+}
+
+function resolveSpacePartition(spaceId?: string): string {
+  if (!spaceId || spaceId === 'space-default' || spaceId === 'default') {
+    return 'persist:carule-default';
+  }
+  return `persist:carule-space-${spaceId}`;
+}
+
+function createTabView(tabId: string, partition?: string): BrowserViewType {
   if (!BrowserView) throw new Error('BrowserView is not supported');
+  const resolvedPartition = partition || resolveSpacePartition('space-default');
   const view = new BrowserView({
     webPreferences: {
       nodeIntegration: false,
       contextIsolation: true,
       sandbox: true,
+      backgroundThrottling: false,
+      partition: resolvedPartition,
     },
   });
+
+  // Remove Electron/app tokens so Google Sign-In and SaaS SSO accept BrowserView sessions
+  const cleanUa = view.webContents
+    .getUserAgent()
+    .replace(/\s*Electron\/[\d.]+/i, '')
+    .replace(/\s*agentic-browser-ui\/[\d.]+/i, '');
+  view.webContents.setUserAgent(cleanUa);
 
   const sendNavState = () => {
     if (!mainWindow) return;
@@ -40,8 +167,8 @@ function createTabView(tabId: string): BrowserViewType {
       tabId,
       url: wc.getURL(),
       title: wc.getTitle(),
-      canGoBack: wc.canGoBack(),
-      canGoForward: wc.canGoForward(),
+      canGoBack: wc.navigationHistory.canGoBack(),
+      canGoForward: wc.navigationHistory.canGoForward(),
       isLoading: wc.isLoading(),
     });
   };
@@ -60,8 +187,8 @@ function createTabView(tabId: string): BrowserViewType {
         tabId,
         url: wc.getURL(),
         title: wc.getTitle(),
-        canGoBack: wc.canGoBack(),
-        canGoForward: wc.canGoForward(),
+        canGoBack: wc.navigationHistory.canGoBack(),
+        canGoForward: wc.navigationHistory.canGoForward(),
         isLoading: wc.isLoading(),
         favicon: favicons[0],
       });
@@ -80,10 +207,10 @@ function createTabView(tabId: string): BrowserViewType {
   return view;
 }
 
-function getOrCreateTabView(tabId: string): BrowserViewType {
+function getOrCreateTabView(tabId: string, partition?: string): BrowserViewType {
   let view = tabViews.get(tabId);
   if (!view) {
-    view = createTabView(tabId);
+    view = createTabView(tabId, partition);
   }
   return view;
 }
@@ -95,6 +222,13 @@ function attachActiveTabView(tabId: string) {
   const view = tabViews.get(tabId);
 
   if (view) {
+    if (captureHostWindow && !captureHostWindow.isDestroyed()) {
+      try {
+        captureHostWindow.removeBrowserView(view);
+      } catch {
+        // ignore if not attached to captureHostWindow
+      }
+    }
     mainWindow.setBrowserView(view);
     view.setBounds(currentBounds);
     isWebviewVisible = true;
@@ -191,6 +325,8 @@ function createWindow() {
     }
   }, 60);
 
+  mainWindow.setMaxListeners(30);
+
   // Load the React Vite frontend
   if (process.env.VITE_DEV_SERVER_URL) {
     mainWindow.loadURL(process.env.VITE_DEV_SERVER_URL);
@@ -209,6 +345,13 @@ function createWindow() {
       }
     }
     tabViews.clear();
+    for (const id of Array.from(workerCaptures.keys())) {
+      stopWorkerCapture(id);
+    }
+    if (captureHostWindow && !captureHostWindow.isDestroyed()) {
+      captureHostWindow.close();
+      captureHostWindow = null;
+    }
   });
 }
 
@@ -229,9 +372,26 @@ if (app && ipcMain && BrowserWindow && BrowserView) {
       }
     }
 
-    const view = getOrCreateTabView(tabId);
+    const existingView = tabViews.get(tabId);
+    const view = getOrCreateTabView(tabId, resolveSpacePartition('space-default'));
     attachActiveTabView(tabId);
-    view.webContents.loadURL(url);
+    const alreadyStarted = Boolean(
+      existingView && (tabTargetUrls.has(tabId) || view.webContents.getURL() || view.webContents.isLoading())
+    );
+    if (tabId.startsWith('watch-') && alreadyStarted) {
+      const wc = view.webContents;
+      mainWindow?.webContents.send('browser:nav-state-changed', {
+        tabId,
+        url: wc.getURL() || tabTargetUrls.get(tabId) || url,
+        title: wc.getTitle(),
+        canGoBack: wc.navigationHistory.canGoBack(),
+        canGoForward: wc.navigationHistory.canGoForward(),
+        isLoading: wc.isLoading(),
+      });
+    } else {
+      tabTargetUrls.set(tabId, url);
+      view.webContents.loadURL(url);
+    }
   });
 
   ipcMain.on('browser:switch-tab', (_event, tabId: string) => {
@@ -261,6 +421,7 @@ if (app && ipcMain && BrowserWindow && BrowserView) {
         // ignore
       }
       tabViews.delete(tabId);
+      tabTargetUrls.delete(tabId);
     }
   });
 
@@ -274,10 +435,52 @@ if (app && ipcMain && BrowserWindow && BrowserView) {
     }
   });
 
-  ipcMain.on('browser:hide-webview', () => {
-    if (mainWindow) {
-      mainWindow.setBrowserView(null);
+  let isHidingWebview = false;
+  ipcMain.on('browser:hide-webview', async () => {
+    if (!mainWindow || isHidingWebview) return;
+    isHidingWebview = true;
+    try {
+      const prevTabId = activeTabId;
+      const wasVisible = isWebviewVisible;
+      const view = prevTabId ? tabViews.get(prevTabId) : undefined;
+
+      if (wasVisible && view && prevTabId?.startsWith('watch-')) {
+        const subTaskId = prevTabId.replace(/^watch-/, '');
+        try {
+          const shot = await view.webContents.capturePage();
+          if (!shot.isEmpty() && mainWindow && !mainWindow.isDestroyed()) {
+            const resized = shot.resize({ width: 520, quality: 'good' });
+            const jpegBuf = resized.toJPEG(76);
+            mainWindow.webContents.send('worker:frame-update', {
+              subTaskId,
+              frameDataUrl: `data:image/jpeg;base64,${jpegBuf.toString('base64')}`,
+              favicon: workerCaptures.get(subTaskId)?.latestFavicon,
+              url: view.webContents.getURL(),
+              title: view.webContents.getTitle(),
+            });
+          }
+        } catch {
+          // ignore transient snapshot error
+        }
+      }
+
+      if (mainWindow && !mainWindow.isDestroyed()) {
+        mainWindow.setBrowserView(null);
+      }
       isWebviewVisible = false;
+
+      if (view && prevTabId?.startsWith('watch-')) {
+        const subTaskId = prevTabId.replace(/^watch-/, '');
+        if (workerCaptures.has(subTaskId)) {
+          const host = getCaptureHostWindow();
+          if (host) {
+            host.addBrowserView(view);
+            view.setBounds({ x: 0, y: 0, width: 1024, height: 640 });
+          }
+        }
+      }
+    } finally {
+      isHidingWebview = false;
     }
   });
 
@@ -322,8 +525,8 @@ if (app && ipcMain && BrowserWindow && BrowserView) {
     const targetId = tabId || activeTabId;
     if (targetId) {
       const view = tabViews.get(targetId);
-      if (view?.webContents.canGoBack()) {
-        view.webContents.goBack();
+      if (view?.webContents.navigationHistory.canGoBack()) {
+        view.webContents.navigationHistory.goBack();
       }
     }
   });
@@ -332,8 +535,8 @@ if (app && ipcMain && BrowserWindow && BrowserView) {
     const targetId = tabId || activeTabId;
     if (targetId) {
       const view = tabViews.get(targetId);
-      if (view?.webContents.canGoForward()) {
-        view.webContents.goForward();
+      if (view?.webContents.navigationHistory.canGoForward()) {
+        view.webContents.navigationHistory.goForward();
       }
     }
   });
@@ -346,7 +549,157 @@ if (app && ipcMain && BrowserWindow && BrowserView) {
     }
   });
 
-  app.whenReady().then(createWindow);
+  // Shared BrowserView Worker Screenshot Stream IPC (preview & Watch use the exact same BrowserView)
+  ipcMain.on(
+    'worker:start-capture',
+    (_event, payload: { subTaskId: string; url: string; spaceId?: string }) => {
+      if (!payload?.subTaskId || !BrowserWindow || !BrowserView) return;
+      const resolvedUrl = resolveWorkerCaptureUrl(payload.url);
+      if (!resolvedUrl) return;
+
+      stopWorkerCapture(payload.subTaskId);
+
+      const watchTabId = `watch-${payload.subTaskId}`;
+      const partition = resolveSpacePartition(payload.spaceId);
+      const view = getOrCreateTabView(watchTabId, partition);
+      const host = getCaptureHostWindow();
+
+      if (host && (!isWebviewVisible || activeTabId !== watchTabId)) {
+        try {
+          host.addBrowserView(view);
+          view.setBounds({ x: 0, y: 0, width: 1024, height: 640 });
+        } catch {
+          // ignore if already attached
+        }
+      }
+
+      const captureAndSend = async (force = false) => {
+        if (!mainWindow || mainWindow.isDestroyed()) return;
+        const entryRef = workerCaptures.get(payload.subTaskId);
+        if (!entryRef) return;
+        const now = Date.now();
+        if (!force && now - entryRef.lastSentAt < 480) return;
+        entryRef.lastSentAt = now;
+        try {
+          const shot = await view.webContents.capturePage();
+          if (shot.isEmpty()) return;
+          const resized = shot.resize({ width: 520, quality: 'good' });
+          const jpegBuf = resized.toJPEG(74);
+          mainWindow.webContents.send('worker:frame-update', {
+            subTaskId: payload.subTaskId,
+            frameDataUrl: `data:image/jpeg;base64,${jpegBuf.toString('base64')}`,
+            favicon: entryRef.latestFavicon,
+            url: view.webContents.getURL(),
+            title: view.webContents.getTitle(),
+          });
+        } catch {
+          // ignore transient capture failures
+        }
+      };
+
+      const timer = setInterval(() => {
+        if (!isWebviewVisible || activeTabId !== watchTabId) {
+          void captureAndSend(false);
+        }
+      }, 650);
+
+      const entry: WorkerCaptureEntry = {
+        tabId: watchTabId,
+        timer,
+        lastSentAt: 0,
+      };
+      workerCaptures.set(payload.subTaskId, entry);
+
+      view.webContents.on('page-favicon-updated', (_ev, favicons) => {
+        if (favicons && favicons.length > 0) {
+          entry.latestFavicon = favicons[0];
+        }
+      });
+
+      view.webContents.on('did-finish-load', () => {
+        void captureAndSend(true);
+      });
+
+      attachTakeoverWatcher(view.webContents, () => {
+        if (mainWindow && !mainWindow.isDestroyed()) {
+          mainWindow.webContents.send('worker:human-takeover', { subTaskId: payload.subTaskId });
+        }
+      });
+
+      if (!tabTargetUrls.has(watchTabId) && !view.webContents.getURL()) {
+        tabTargetUrls.set(watchTabId, resolvedUrl);
+        view.webContents.loadURL(resolvedUrl).catch(() => {
+          // ignore aborted or blocked loads cleanly
+        });
+      } else {
+        void captureAndSend(true);
+      }
+    }
+  );
+
+  ipcMain.on('worker:stop-capture', (_event, subTaskId: string) => {
+    if (subTaskId) {
+      stopWorkerCapture(subTaskId);
+    }
+  });
+
+  // Neo-inspired Browser Primitives (snapshot, act, read, grep, navigate+settle, run)
+  const getTargetWebContents = (tabId?: string) => {
+    const id = tabId || activeTabId;
+    if (!id) throw new Error('No active tab selected.');
+    let view = tabViews.get(id);
+    if ((!view || view.webContents.isDestroyed()) && id.startsWith('watch-')) {
+      view = getOrCreateTabView(id, resolveSpacePartition('space-default'));
+    }
+    if (!view || view.webContents.isDestroyed()) {
+      throw new Error(`Tab "${id}" is not open.`);
+    }
+    return view.webContents;
+  };
+
+  ipcMain.handle('neo:snapshot', (_event, tabId?: string) => {
+    return takeSnapshot(getTargetWebContents(tabId));
+  });
+
+  ipcMain.handle('neo:act', (_event, payload: { tabId?: string; action: ActInput }) => {
+    return actOnPage(getTargetWebContents(payload?.tabId), payload.action);
+  });
+
+  ipcMain.handle('neo:read', (_event, tabId?: string) => {
+    return readPageMarkdown(getTargetWebContents(tabId));
+  });
+
+  ipcMain.handle('neo:grep', (_event, payload: { tabId?: string; pattern: string }) => {
+    return grepPage(getTargetWebContents(payload?.tabId), payload.pattern);
+  });
+
+  ipcMain.handle('neo:navigate', (_event, payload: { tabId?: string; url: string }) => {
+    return navigateAndSettle(getTargetWebContents(payload?.tabId), payload.url);
+  });
+
+  ipcMain.handle('neo:run', (_event, payload: { tabId?: string; script: string; timeoutMs?: number }) => {
+    return runPageScript(getTargetWebContents(payload?.tabId), payload.script, payload.timeoutMs);
+  });
+
+  // Zero-exposure OS-encrypted Credential Vault (safeStorage)
+  ipcMain.handle('vault:save', (_event, payload: VaultSaveInput) => saveVaultSecret(payload));
+  ipcMain.handle('vault:list', () => listVaultMetadata());
+  ipcMain.handle('vault:remove', (_event, id: string) => removeVaultSecret(id));
+  ipcMain.handle('vault:autofill', (_event, payload: { tabId?: string; id: string }) => {
+    return autofillVaultCredential(getTargetWebContents(payload?.tabId), payload.id);
+  });
+
+  app.whenReady().then(async () => {
+    await ensureEmbeddedServer();
+    createWindow();
+  });
+
+  app.on('before-quit', () => {
+    if (embeddedServer && !embeddedServer.killed) {
+      embeddedServer.kill();
+      embeddedServer = null;
+    }
+  });
 
   app.on('window-all-closed', () => {
     if (process.platform !== 'darwin') {

@@ -29,8 +29,8 @@ Following a review of 10 related papers (see [docs/ARCHITECTURE.md](docs/ARCHITE
 3. **Orchestration Layer *(Planned)***: Supervisory `orchestrator.service.js`, per-task `task-context.js`, `session.state.js`, and `token.manager.js`.
 4. **Reasoning & Tri-Agent Layer *(Planned)***: OpenRouter client (`Llama 3.3` structured tool calling), `intent.service.js`, `destination.service.js`, **Planner Agent**, **Browser Agent**, **Critique Agent**, `recovery.js`, and `goal-review.js`.
 5. **Execution & DOM Skills Layer *(Desktop Core + Planned Automation)***: Electron native `BrowserView` pool (`electron/main.ts`), Playwright `browser.service.js` (`./browser_storage` + isolated `BrowserContext` pool), `dom.skill.js` (`mmid` tagging), `actions.skill.js` (Bézier cursor & typing dynamics), `media.skill.js`, and 21 web/workspace tools (Google Docs, Sheets, Slides, Office 365, PDF).
-6. **Security & Guardrails Layer *(Planned)***: `url-policy.js` (SSRF & loopback blocking), `guardrails.service.js` (sensitive action HITL interception), `obstacle.service.js` (popups/CAPTCHAs), and `@infisical/sdk` credential vault for auto-login without exposing secrets to the LLM.
-7. **Persistence Layer *(Planned — MongoDB/Mongoose)***: Structured entities in `Session`, `Interaction`, `TaskStep`, and `Knowledge` models.
+6. **Security & Guardrails Layer *(Planned)***: `url-policy.js` (SSRF & loopback blocking), `guardrails.service.js` (sensitive action HITL interception), `obstacle.service.js` (popups/CAPTCHAs), and local `safeStorage` credential vault for permission-scoped auto-login without exposing secrets to the LLM.
+7. **Local Persistence Layer *(Planned — Embedded SQLite + Skill Cache)***: Local-only structured entities for `Session`, `Interaction`, `TaskStep`, and `Skill` fast-replay records (no external database).
 
 ---
 
@@ -38,9 +38,9 @@ Following a review of 10 related papers (see [docs/ARCHITECTURE.md](docs/ARCHITE
 
 | Area | Current Implementation | Target / Next Work |
 | :--- | :--- | :--- |
-| **Desktop & UI Shell** | Electron 45 `BrowserView` per-tab browser, IPC bridge (`electron/preload.ts`), OS top-edge cursor hover `SlidingTitleBar`, dark/light monochrome design tokens, WCAG `:focus-visible` & `prefers-reduced-motion` support | Wire live task monitor cards, HITL confirmation modal, and multi-pane native `BrowserView` tiling |
-| **Copilot & Multitasking UI** | `AIChatSidebar`, `AIChatPage`, `MultiBrowserPage` (`50/50`, `70/30`, `30/70` panes), `ZenCenter`, `SearchResultsView` (Wikipedia/Wikimedia live lookup) | Connect `AIChatSidebar` & `MultiBrowserPage` to live `/api/tasks/execute` orchestration and SSE progress streams |
-| **Backend & Multi-Agent Engine** | Architecture & module design documented in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Build Port `8000` API, Playwright `BrowserContext` pool, Tri-Agent loop (OpenRouter / Llama 3.3), Infisical vault, SSRF guardrails, and MongoDB schemas |
+| **Desktop & UI Shell** | Electron 45 unified `BrowserView` (zero-reload card capture & Watch), IPC bridge (`electron/preload.ts`), OS top-edge cursor hover `SlidingTitleBar`, dark/light monochrome design tokens, WCAG `:focus-visible` & `prefers-reduced-motion` support | Wire CDP `Page.startScreencast` WebSocket stream (`/api/v1/screencasts`) for browser-mode live previews |
+| **Copilot & Multitasking UI** | Phases 1–4 complete: `AIChatSidebar`, `AIChatPage`, `MultiBrowserPage` (`AgentCard`, `WorkerPagePreview`, `BrowserWatchPanel` with `Take over` / `Resume Carule`, `EndSummaryCard` with `Save as Skill`, `RunsDrawer`, 2-column `Recording` visual replay), `ZenCenter`, `SearchResultsView` | Connect `AIChatSidebar` & `MultiBrowserPage` to live `/api/tasks/execute` orchestration and SSE progress streams |
+| **Backend & Multi-Agent Engine** | Architecture & module design documented in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Build Port `8000` API, Playwright `BrowserContext` pool, Tri-Agent loop (OpenRouter / Llama 3.3), local `safeStorage` vault, SSRF guardrails, Skill fast-replay, and embedded SQLite schemas |
 
 ---
 

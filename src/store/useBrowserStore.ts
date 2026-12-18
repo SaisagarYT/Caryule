@@ -63,13 +63,25 @@ const buildSearchUrl = (query: string, engine: SearchEngineOption): string => {
 
 const initialTheme = getStoredTheme();
 const initialSearchEngine = getStoredSearchEngine();
+const initialActivePage = (() => {
+  try {
+    const saved = sessionStorage.getItem('carule-return-page') as ActivePage | null;
+    if (saved) {
+      sessionStorage.removeItem('carule-return-page');
+      return saved;
+    }
+  } catch {
+    // ignore storage errors
+  }
+  return 'single-browser' as ActivePage;
+})();
 
 export const useBrowserStore = create<BrowserStoreState>((set, get) => ({
   // Theme
   theme: initialTheme,
 
   // Active Navigation Page
-  activePage: 'single-browser',
+  activePage: initialActivePage,
 
   // Initial Tab State
   tabs: [defaultTab],

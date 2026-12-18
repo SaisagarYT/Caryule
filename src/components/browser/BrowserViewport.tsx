@@ -113,9 +113,11 @@ export const BrowserViewport: React.FC<BrowserViewportProps> = ({
     }
   };
 
+  const showChatSidebar = activePage === 'single-browser' && isAIChatSidebarOpen;
+
   return (
     <section
-      className={`browser-frame ${isAIChatSidebarOpen ? 'has-chat-open' : ''} ${className}`.trim()}
+      className={`browser-frame ${showChatSidebar ? 'has-chat-open' : ''} ${className}`.trim()}
       aria-label="Browser Viewport Frame"
     >
       <div className="browser-canvas">
@@ -134,9 +136,9 @@ export const BrowserViewport: React.FC<BrowserViewportProps> = ({
         </div>
       </div>
 
-      {/* Sliding Right-side Agentic Chat Sidebar */}
+      {/* Sliding Right-side Agentic Chat Sidebar (Single Browser only) */}
       <AnimatePresence>
-        {isAIChatSidebarOpen && <AIChatSidebar />}
+        {showChatSidebar && <AIChatSidebar />}
       </AnimatePresence>
     </section>
   );

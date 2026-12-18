@@ -9,16 +9,74 @@ import {
   MoreHorizontal,
   Pencil,
   Copy,
+  SlidersHorizontal,
+  KeyRound,
+  Layers,
+  Shield,
+  Zap,
+  Palette,
+  Database,
+  Keyboard,
+  Search,
+  Check,
+  Eye,
+  EyeOff,
+  LogIn,
+  LogOut,
 } from 'lucide-react';
 import { useBrowserStore } from '../../store/useBrowserStore';
 import { useAgentStore } from '../../store/useAgentStore';
 import { executeGoal } from '../../services/agentApi';
 import { ModelSelector } from '../common/ModelSelector';
 import { SaaSSelect } from '../common/SaaSSelect';
+import { AgyAuthDialog } from '../modals/AgyAuthDialog';
 import { ConfirmDialog } from '../modals/ConfirmDialog';
 import type { SearchEngineOption } from '../../types';
 import type { SecurityPolicySettings, VaultPermission, WorkspaceSpace } from '../../types/agent';
 import './ProfilePage.css';
+
+type SettingsTabId =
+  | 'behavior'
+  | 'ai'
+  | 'spaces'
+  | 'security'
+  | 'skills'
+  | 'appearance'
+  | 'storage'
+  | 'shortcuts';
+
+const SETTINGS_TABS: Array<{
+  id: SettingsTabId;
+  label: string;
+  keywords: string;
+  dividerBefore?: boolean;
+}> = [
+  { id: 'behavior', label: 'While Carule works', keywords: 'background watch parallel live mode' },
+  { id: 'ai', label: 'AI & API Keys', keywords: 'api key openrouter llm model antigravity claude codex cursor mcp connect' },
+  { id: 'spaces', label: 'Isolated Spaces', keywords: 'spaces partition work personal research cookies' },
+  { id: 'security', label: 'Security & Vault', keywords: 'security ssrf hitl approval credential vault password' },
+  { id: 'skills', label: 'Local Skills', keywords: 'skills replay workflow cache' },
+  { id: 'appearance', label: 'Appearance & Defaults', keywords: 'theme dark light search engine model', dividerBefore: true },
+  { id: 'storage', label: 'History & Storage', keywords: 'history retention cleanup local storage clear' },
+  { id: 'shortcuts', label: 'Keyboard Shortcuts', keywords: 'shortcuts hotkeys ctrl' },
+];
+
+const AGENT_CLIENTS = [
+  { id: 'antigravity', name: 'Antigravity', hint: 'agy -p / mcp' },
+  { id: 'claude', name: 'Claude', hint: 'claude -p / mcp' },
+  { id: 'codex', name: 'Codex', hint: 'codex exec / toml' },
+  { id: 'cursor', name: 'Cursor', hint: '.cursor/mcp.json' },
+];
+
+const LLM_PROVIDER_OPTIONS = [
+  { value: 'agy-cli', label: 'Antigravity CLI (agy)' },
+  { value: 'openrouter', label: 'OpenRouter API' },
+  { value: 'anthropic', label: 'Anthropic API' },
+  { value: 'openai', label: 'OpenAI API' },
+  { value: 'claude-cli', label: 'Claude CLI (claude)' },
+  { value: 'codex-cli', label: 'Codex CLI (codex)' },
+  { value: 'local', label: 'Local Deterministic' },
+];
 
 const SHORTCUTS = [
   { action: 'Focus address bar', keys: 'Ctrl + L' },
@@ -97,6 +155,63 @@ export const ProfilePage: React.FC = () => {
   const [newSpaceName, setNewSpaceName] = useState('');
   const [newSpaceDesc, setNewSpaceDesc] = useState('');
 
+  const [activeTab, setActiveTab] = useState<SettingsTabId>(() => {
+    try {
+      const saved = sessionStorage.getItem('carule-return-settings-tab') as SettingsTabId | null;
+      if (saved) {
+        sessionStorage.removeItem('carule-return-settings-tab');
+        return saved;
+      }
+    } catch {
+      // ignore
+    }
+    return 'behavior';
+  });
+  const [searchQuery, setSearchQuery] = useState('');
+  const [apiProvider, setApiProvider] = useState('openrouter');
+  const [apiKeyInput, setApiKeyInput] = useState('');
+  const [apiBaseUrlInput, setApiBaseUrlInput] = useState('');
+  const [showApiKey, setShowApiKey] = useState(false);
+  const [apiModelInput, setApiModelInput] = useState('');
+  const [maskedSavedKey, setMaskedSavedKey] = useState('');
+  const [apiSaveNotice, setApiSaveNotice] = useState<string | null>(null);
+  const [testingProvider, setTestingProvider] = useState(false);
+  const [providerProfiles, setProviderProfiles] = useState<
+    Record<
+      string,
+      {
+        id: string;
+        name: string;
+        kind: 'cli' | 'api';
+        binary?: string;
+        installCmd?: string;
+        loginCmd?: string;
+        defaultBaseUrl?: string;
+        supportsCustomBaseUrl?: boolean;
+        supportsApiKey?: boolean;
+        hasApiKey?: boolean;
+        maskedKey?: string;
+        baseUrl?: string;
+        defaultModel?: string;
+        installed?: boolean;
+        authenticated?: boolean;
+        accountLabel?: string;
+        error?: string;
+      }
+    >
+  >({});
+  const [cliStatus, setCliStatus] = useState<{
+    agy?: boolean;
+    agyAuthenticated?: boolean;
+    agyAccount?: string;
+    agyError?: string;
+    claude?: boolean;
+    codex?: boolean;
+  }>({});
+  const [copiedClientId, setCopiedClientId] = useState<string | null>(null);
+  const [agyLoginModalOpen, setAgyLoginModalOpen] = useState(false);
+  const [loggingOutAgy, setLoggingOutAgy] = useState(false);
+
   const [openSpaceMenuId, setOpenSpaceMenuId] = useState<string | null>(null);
   const [editingSpaceId, setEditingSpaceId] = useState<string | null>(null);
   const [editSpaceName, setEditSpaceName] = useState('');
@@ -130,7 +245,9 @@ export const ProfilePage: React.FC = () => {
   const [showAddLogin, setShowAddLogin] = useState(false);
   const [vaultDomain, setVaultDomain] = useState('');
   const [vaultUsername, setVaultUsername] = useState('');
+  const [vaultPassword, setVaultPassword] = useState('');
   const [vaultPerm, setVaultPerm] = useState<VaultPermission>('ask');
+  const [vaultFillNotice, setVaultFillNotice] = useState<string | null>(null);
 
   const [showAddSkill, setShowAddSkill] = useState(false);
   const [skillName, setSkillName] = useState('');
@@ -185,20 +302,53 @@ export const ProfilePage: React.FC = () => {
     id === 'space-personal' ||
     id === 'space-research';
 
-  const handleAddVaultCredential = (e: React.FormEvent) => {
+  const handleAddVaultCredential = async (e: React.FormEvent) => {
     e.preventDefault();
     const cleanDomain = vaultDomain.trim().replace(/^https?:\/\//i, '').replace(/\/.*$/, '');
     if (!cleanDomain || !vaultUsername.trim()) return;
-    addVaultCredential({
+    const id = addVaultCredential({
       domain: cleanDomain,
       username: vaultUsername.trim(),
       spaceId: activeSpaceId,
       permission: vaultPerm,
     });
+    if (vaultPassword && typeof window !== 'undefined' && window.electronAPI?.vault?.save) {
+      await window.electronAPI.vault
+        .save({
+          id,
+          domain: cleanDomain,
+          username: vaultUsername.trim(),
+          password: vaultPassword,
+          spaceId: activeSpaceId,
+          permission: vaultPerm,
+        })
+        .catch(() => {});
+    }
     setVaultDomain('');
     setVaultUsername('');
+    setVaultPassword('');
     setVaultPerm('ask');
     setShowAddLogin(false);
+  };
+
+  const handleAutofillVaultCredential = async (id: string, domain: string) => {
+    const activeTabId = useBrowserStore.getState().activeTabId;
+    if (typeof window === 'undefined' || !window.electronAPI?.vault?.autofill) {
+      setVaultFillNotice('Autofill requires Electron desktop mode');
+      setTimeout(() => setVaultFillNotice(null), 2600);
+      return;
+    }
+    try {
+      const res = await window.electronAPI.vault.autofill(id, activeTabId);
+      setVaultFillNotice(
+        res.ok
+          ? `Autofilled ${domain} into active tab`
+          : res.error || `No matching login fields on active tab for ${domain}`
+      );
+    } catch (err) {
+      setVaultFillNotice(err instanceof Error ? err.message : 'Autofill failed');
+    }
+    setTimeout(() => setVaultFillNotice(null), 2800);
   };
 
   const handleAddSkill = (e: React.FormEvent) => {
@@ -230,13 +380,224 @@ export const ProfilePage: React.FC = () => {
     setTimeout(() => setCleanupNotice(null), 2400);
   };
 
+  const handleLogoutAgy = async () => {
+    const backendUrl = useAgentStore.getState().backendUrl;
+    setLoggingOutAgy(true);
+    try {
+      await fetch(`${backendUrl}/api/cli/agy-login/logout`, { method: 'POST' });
+      refreshCliAndSettings();
+      setApiSaveNotice('Signed out');
+      window.dispatchEvent(new Event('carule:settings-updated'));
+    } catch {
+      setApiSaveNotice('Server offline');
+    } finally {
+      setLoggingOutAgy(false);
+      setTimeout(() => setApiSaveNotice(null), 2400);
+    }
+  };
+
+  const refreshCliAndSettings = () => {
+    const backendUrl = useAgentStore.getState().backendUrl;
+    fetch(`${backendUrl}/api/settings`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (data?.provider) setApiProvider(data.provider);
+        if (data?.maskedKey) setMaskedSavedKey(data.maskedKey);
+        if (typeof data?.baseUrl === 'string') setApiBaseUrlInput(data.baseUrl);
+        if (typeof data?.model === 'string') setApiModelInput(data.model);
+      })
+      .catch(() => {
+        // Backend offline; keep local defaults
+      });
+    fetch(`${backendUrl}/api/providers`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (Array.isArray(data?.providers)) {
+          const map: typeof providerProfiles = {};
+          for (const p of data.providers) map[p.id] = p;
+          setProviderProfiles(map);
+        }
+      })
+      .catch(() => {
+        // Fallback if older backend
+      });
+    fetch(`${backendUrl}/api/cli-status`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (data) setCliStatus(data);
+      })
+      .catch(() => {
+        // Backend offline
+      });
+  };
+
+  useEffect(() => {
+    refreshCliAndSettings();
+    const onOpenAgyLogin = () => {
+      setActiveTab('ai');
+      setAgyLoginModalOpen(true);
+    };
+    const onFocus = () => refreshCliAndSettings();
+    window.addEventListener('carule:open-agy-login', onOpenAgyLogin);
+    window.addEventListener('focus', onFocus);
+    return () => {
+      window.removeEventListener('carule:open-agy-login', onOpenAgyLogin);
+      window.removeEventListener('focus', onFocus);
+    };
+  }, []);
+
+  const handleSelectProvider = (nextId: string) => {
+    setApiProvider(nextId);
+    setApiKeyInput('');
+    const prof = providerProfiles[nextId];
+    setMaskedSavedKey(prof?.maskedKey || '');
+    setApiBaseUrlInput(prof?.baseUrl || prof?.defaultBaseUrl || '');
+    if (prof?.defaultModel) setApiModelInput(prof.defaultModel);
+  };
+
+  const handleSaveApiSettings = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const backendUrl = useAgentStore.getState().backendUrl;
+    try {
+      const res = await fetch(`${backendUrl}/api/settings`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          provider: apiProvider,
+          apiKey: apiKeyInput.trim() || undefined,
+          baseUrl: apiBaseUrlInput.trim() || undefined,
+          model: apiModelInput.trim(),
+          discoverModels: true,
+        }),
+      });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const data = await res.json();
+      setMaskedSavedKey(data?.maskedKey || '');
+      if (typeof data?.baseUrl === 'string') setApiBaseUrlInput(data.baseUrl);
+      if (typeof data?.model === 'string') setApiModelInput(data.model);
+      setApiKeyInput('');
+      setApiSaveNotice('Saved');
+      refreshCliAndSettings();
+      window.dispatchEvent(new Event('carule:settings-updated'));
+    } catch {
+      setApiSaveNotice('Server offline');
+    }
+    setTimeout(() => setApiSaveNotice(null), 2600);
+  };
+
+  const handleTestProvider = async () => {
+    const backendUrl = useAgentStore.getState().backendUrl;
+    setTestingProvider(true);
+    try {
+      const res = await fetch(`${backendUrl}/api/providers/${encodeURIComponent(apiProvider)}/test`, {
+        method: 'POST',
+      });
+      const data = await res.json().catch(() => null);
+      setApiSaveNotice(data?.message || (data?.ok ? 'Connected' : 'Check credentials'));
+    } catch {
+      setApiSaveNotice('Server offline');
+    } finally {
+      setTestingProvider(false);
+      setTimeout(() => setApiSaveNotice(null), 3200);
+    }
+  };
+
+  const handleCopyAgentConfig = (clientId: string) => {
+    const backendUrl = useAgentStore.getState().backendUrl;
+    const snippet = JSON.stringify(
+      {
+        mcpServers: {
+          carule: {
+            url: `${backendUrl}/mcp`,
+          },
+        },
+      },
+      null,
+      2
+    );
+    void navigator.clipboard?.writeText(snippet);
+    setCopiedClientId(clientId);
+    setTimeout(() => setCopiedClientId(null), 2000);
+  };
+
+  const q = searchQuery.trim().toLowerCase();
+  const showSection = (id: SettingsTabId) => {
+    if (!q) return activeTab === id;
+    const tab = SETTINGS_TABS.find((t) => t.id === id);
+    return Boolean(tab && (tab.label.toLowerCase().includes(q) || tab.keywords.includes(q)));
+  };
+
+  const renderTabIcon = (id: SettingsTabId) => {
+    switch (id) {
+      case 'behavior':
+        return <SlidersHorizontal size={16} />;
+      case 'ai':
+        return <KeyRound size={16} />;
+      case 'spaces':
+        return <Layers size={16} />;
+      case 'security':
+        return <Shield size={16} />;
+      case 'skills':
+        return <Zap size={16} />;
+      case 'appearance':
+        return <Palette size={16} />;
+      case 'storage':
+        return <Database size={16} />;
+      case 'shortcuts':
+        return <Keyboard size={16} />;
+    }
+  };
+
   return (
     <div className="st-page">
-      <div className="st-scroll">
-        <div className="st-container">
-          <h1 className="st-page-title">Settings</h1>
+      <aside className="st-nav-rail" aria-label="Settings categories">
+        <h1 className="st-nav-title">Settings</h1>
+        {SETTINGS_TABS.map((tab) => (
+          <React.Fragment key={tab.id}>
+            {tab.dividerBefore && <div className="st-nav-divider" />}
+            <button
+              type="button"
+              className={`st-nav-item ${!q && activeTab === tab.id ? 'is-active' : ''}`}
+              onClick={() => {
+                setSearchQuery('');
+                setActiveTab(tab.id);
+              }}
+            >
+              {renderTabIcon(tab.id)}
+              <span>{tab.label}</span>
+            </button>
+          </React.Fragment>
+        ))}
+      </aside>
 
+      <div className="st-main">
+        <div className="st-search-bar-wrap">
+          <div className="st-search-bar">
+            <Search size={15} />
+            <input
+              type="text"
+              className="st-search-input"
+              placeholder="Search settings"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+            />
+            {searchQuery && (
+              <button
+                type="button"
+                className="st-inline-link-btn"
+                onClick={() => setSearchQuery('')}
+                aria-label="Clear search"
+              >
+                <X size={12} />
+              </button>
+            )}
+          </div>
+        </div>
+
+        <div className="st-scroll">
+          <div className="st-container">
           {/* 1. While Carule Works */}
+          {showSection('behavior') && (
           <section className="st-section" aria-labelledby="st-heading-behavior">
             <h2 id="st-heading-behavior" className="st-section-title">
               While Carule works
@@ -267,8 +628,215 @@ export const ProfilePage: React.FC = () => {
               />
             </div>
           </section>
+          )}
+
+          {/* 1b. AI & API Keys + External Agent Connections */}
+          {showSection('ai') && (
+          <section className="st-section" aria-labelledby="st-heading-ai">
+            <div className="st-section-head">
+              <h2 id="st-heading-ai" className="st-section-title">
+                AI &amp; API Keys
+              </h2>
+              {maskedSavedKey && <span className="st-status-pill">{maskedSavedKey}</span>}
+            </div>
+            <form className="st-group" onSubmit={handleSaveApiSettings}>
+              <div className="st-row">
+                <div className="st-row-text">
+                  <span className="st-row-title">Provider</span>
+                  <span className="st-row-sub">
+                    Each provider stores its own credentials and base URL independently.
+                  </span>
+                </div>
+                <div className="st-row-control">
+                  <SaaSSelect
+                    value={apiProvider}
+                    options={LLM_PROVIDER_OPTIONS}
+                    onChange={handleSelectProvider}
+                    ariaLabel="LLM provider"
+                  />
+                </div>
+              </div>
+              {(providerProfiles[apiProvider]?.supportsApiKey ??
+                (apiProvider === 'openrouter' ||
+                  apiProvider === 'anthropic' ||
+                  apiProvider === 'openai' ||
+                  apiProvider === 'claude-cli' ||
+                  apiProvider === 'codex-cli')) && (
+                <div className="st-row">
+                  <div className="st-row-text">
+                    <span className="st-row-title">API Key</span>
+                    {maskedSavedKey && (
+                      <span className="st-row-sub">Saved: {maskedSavedKey}</span>
+                    )}
+                  </div>
+                  <div className="st-row-control">
+                    <div className="st-key-field">
+                      <input
+                        type={showApiKey ? 'text' : 'password'}
+                        className="st-input-mono"
+                        placeholder={
+                          apiProvider === 'anthropic' || apiProvider === 'claude-cli'
+                            ? 'sk-ant-...'
+                            : apiProvider === 'openai' || apiProvider === 'codex-cli'
+                            ? 'sk-...'
+                            : 'sk-or-v1-...'
+                        }
+                        value={apiKeyInput}
+                        onChange={(e) => setApiKeyInput(e.target.value)}
+                      />
+                      <button
+                        type="button"
+                        className="st-btn"
+                        onClick={() => setShowApiKey((v) => !v)}
+                        aria-label={showApiKey ? 'Hide API key' : 'Show API key'}
+                      >
+                        {showApiKey ? <EyeOff size={14} /> : <Eye size={14} />}
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              )}
+              {(providerProfiles[apiProvider]?.supportsCustomBaseUrl ??
+                apiProvider !== 'agy-cli') && (
+                <div className="st-row">
+                  <div className="st-row-text">
+                    <span className="st-row-title">Base URL</span>
+                    <span className="st-row-sub">
+                      Optional custom endpoint or proxy (e.g., LiteLLM, Ollama, gateway).
+                    </span>
+                  </div>
+                  <div className="st-row-control">
+                    <input
+                      type="url"
+                      className="st-input-mono"
+                      placeholder={
+                        providerProfiles[apiProvider]?.defaultBaseUrl || 'https://openrouter.ai/api/v1'
+                      }
+                      value={apiBaseUrlInput}
+                      onChange={(e) => setApiBaseUrlInput(e.target.value)}
+                    />
+                  </div>
+                </div>
+              )}
+              {(apiProvider === 'claude-cli' || apiProvider === 'codex-cli') && (
+                <div className="st-row">
+                  <div className="st-row-text">
+                    <span className="st-row-title">CLI Dependency</span>
+                    <span className="st-row-sub">
+                      {providerProfiles[apiProvider]?.installed
+                        ? `Detected on PATH (${providerProfiles[apiProvider]?.binary})`
+                        : `Not found — install via: ${providerProfiles[apiProvider]?.installCmd || 'npm'}`}
+                    </span>
+                  </div>
+                  <div className="st-row-control">
+                    <span className="st-status-pill">
+                      {providerProfiles[apiProvider]?.installed ? 'Installed' : 'Missing'}
+                    </span>
+                  </div>
+                </div>
+              )}
+              {apiProvider === 'agy-cli' && cliStatus.agy && (
+                <div className="st-row">
+                  <div className="st-row-text">
+                    <span className="st-row-title">Authentication</span>
+                    <span className="st-row-sub">
+                      {cliStatus.agyAuthenticated === false
+                        ? 'Not signed in — connect Google to enable Antigravity inference.'
+                        : cliStatus.agyAccount
+                        ? `Signed in as ${cliStatus.agyAccount}`
+                        : 'Connected to Antigravity CLI'}
+                    </span>
+                  </div>
+                  <div className="st-row-control" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                    <span className="st-status-pill">
+                      {cliStatus.agyAuthenticated === false ? 'Signed out' : 'Authenticated'}
+                    </span>
+                    {cliStatus.agyAuthenticated === false ? (
+                      <button
+                        type="button"
+                        className="st-btn-primary"
+                        onClick={() => setAgyLoginModalOpen(true)}
+                      >
+                        <LogIn size={13} />
+                        <span>Sign in</span>
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        className="st-btn"
+                        disabled={loggingOutAgy}
+                        onClick={() => void handleLogoutAgy()}
+                      >
+                        <LogOut size={13} />
+                        <span>{loggingOutAgy ? 'Signing out...' : 'Log out'}</span>
+                      </button>
+                    )}
+                  </div>
+                </div>
+              )}
+              <div className="st-card-footer">
+                <span className="st-footer-hint">{apiSaveNotice || ''}</span>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                  <button
+                    type="button"
+                    className="st-btn"
+                    disabled={testingProvider}
+                    onClick={() => void handleTestProvider()}
+                  >
+                    {testingProvider ? 'Testing...' : 'Test Connection'}
+                  </button>
+                  <button type="submit" className="st-btn-primary">
+                    Save
+                  </button>
+                </div>
+              </div>
+            </form>
+
+            <h2 className="st-section-title" style={{ marginTop: 18 }}>
+              External Agents
+            </h2>
+            <div className="st-agent-grid">
+              {AGENT_CLIENTS.map((client) => {
+                const isCliReady =
+                  (client.id === 'antigravity' && cliStatus.agy && cliStatus.agyAuthenticated !== false) ||
+                  (client.id === 'claude' && cliStatus.claude) ||
+                  (client.id === 'codex' && cliStatus.codex);
+                const needsAgyAuth = client.id === 'antigravity' && cliStatus.agy && cliStatus.agyAuthenticated === false;
+                return (
+                  <div key={client.id} className="st-agent-card">
+                    <div className="st-agent-meta">
+                      <span className="st-agent-name">
+                        {client.name}
+                        {isCliReady && (
+                          <span className="st-status-pill" style={{ marginLeft: 8 }}>
+                            CLI Ready
+                          </span>
+                        )}
+                        {needsAgyAuth && (
+                          <span className="st-status-pill" style={{ marginLeft: 8 }}>
+                            Sign in required
+                          </span>
+                        )}
+                      </span>
+                      <span className="st-agent-hint">{client.hint}</span>
+                    </div>
+                    <button
+                      type="button"
+                      className="st-btn"
+                      onClick={() => handleCopyAgentConfig(client.id)}
+                    >
+                      {copiedClientId === client.id ? <Check size={13} /> : <Copy size={13} />}
+                      <span>{copiedClientId === client.id ? 'Copied' : 'Copy'}</span>
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+          </section>
+          )}
 
           {/* 2. Isolated Spaces */}
+          {showSection('spaces') && (
           <section className="st-section" aria-labelledby="st-heading-spaces">
             <div className="st-section-head">
               <h2 id="st-heading-spaces" className="st-section-title">
@@ -525,8 +1093,10 @@ export const ProfilePage: React.FC = () => {
               )}
             </div>
           </section>
+          )}
 
           {/* 3. Security & Local Credential Vault */}
+          {showSection('security') && (
           <section className="st-section" aria-labelledby="st-heading-security">
             <div className="st-section-head">
               <h2 id="st-heading-security" className="st-section-title">
@@ -611,6 +1181,15 @@ export const ProfilePage: React.FC = () => {
                       />
                       <button
                         type="button"
+                        className="st-btn"
+                        onClick={() => void handleAutofillVaultCredential(cred.id, cred.domain)}
+                        title={`Autofill ${cred.domain} in active tab`}
+                      >
+                        <KeyRound size={12} />
+                        <span>Autofill</span>
+                      </button>
+                      <button
+                        type="button"
                         className="st-icon-btn"
                         onClick={() =>
                           setConfirmDelete({
@@ -647,6 +1226,14 @@ export const ProfilePage: React.FC = () => {
                     value={vaultUsername}
                     onChange={(e) => setVaultUsername(e.target.value)}
                   />
+                  <input
+                    type="password"
+                    className="st-input"
+                    placeholder="Password (OS-encrypted)"
+                    aria-label="Credential password"
+                    value={vaultPassword}
+                    onChange={(e) => setVaultPassword(e.target.value)}
+                  />
                   <SaaSSelect
                     variant="pill"
                     align="end"
@@ -664,10 +1251,17 @@ export const ProfilePage: React.FC = () => {
                   </button>
                 </form>
               )}
+              {vaultFillNotice && (
+                <div className="st-card-footer">
+                  <span className="st-footer-hint">{vaultFillNotice}</span>
+                </div>
+              )}
             </div>
           </section>
+          )}
 
           {/* 4. Local Skills & Fast Replay */}
+          {showSection('skills') && (
           <section className="st-section" aria-labelledby="st-heading-skills">
             <div className="st-section-head">
               <h2 id="st-heading-skills" className="st-section-title">
@@ -767,8 +1361,10 @@ export const ProfilePage: React.FC = () => {
               )}
             </div>
           </section>
+          )}
 
           {/* 5. Appearance & Defaults */}
+          {showSection('appearance') && (
           <section className="st-section" aria-labelledby="st-heading-appearance">
             <h2 id="st-heading-appearance" className="st-section-title">
               Appearance &amp; defaults
@@ -845,8 +1441,10 @@ export const ProfilePage: React.FC = () => {
               </div>
             </div>
           </section>
+          )}
 
           {/* 6. History & Local Storage */}
+          {showSection('storage') && (
           <section className="st-section" aria-labelledby="st-heading-storage">
             <h2 id="st-heading-storage" className="st-section-title">
               History &amp; storage
@@ -896,8 +1494,10 @@ export const ProfilePage: React.FC = () => {
               </div>
             </div>
           </section>
+          )}
 
           {/* 7. Keyboard Shortcuts */}
+          {showSection('shortcuts') && (
           <section className="st-section" aria-labelledby="st-heading-shortcuts">
             <h2 id="st-heading-shortcuts" className="st-section-title">
               Keyboard shortcuts
@@ -911,8 +1511,31 @@ export const ProfilePage: React.FC = () => {
               ))}
             </div>
           </section>
+          )}
         </div>
       </div>
+      </div>
+
+      <AgyAuthDialog
+        open={agyLoginModalOpen}
+        onAuthenticated={async () => {
+          setAgyLoginModalOpen(false);
+          const backendUrl = useAgentStore.getState().backendUrl;
+          await fetch(`${backendUrl}/api/models/discover`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ provider: 'agy-cli' }),
+          }).catch(() => {});
+          try {
+            sessionStorage.setItem('carule-return-page', 'profile');
+            sessionStorage.setItem('carule-return-settings-tab', 'ai');
+          } catch {
+            // ignore storage errors
+          }
+          window.location.reload();
+        }}
+        onClose={() => setAgyLoginModalOpen(false)}
+      />
 
       <ConfirmDialog
         open={Boolean(confirmDelete)}

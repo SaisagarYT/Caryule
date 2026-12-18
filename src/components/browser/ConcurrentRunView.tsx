@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { MarkdownView } from '../common/MarkdownView';
 import {
   ChevronDown,
   ChevronRight,
@@ -11,7 +12,6 @@ import {
   Globe,
   Layers,
   ShieldAlert,
-  Sparkles,
   Wrench,
 } from 'lucide-react';
 import type { SubTask, TaskPhase, TaskRun } from '../../types/agent';
@@ -85,18 +85,12 @@ export const ConcurrentRunView: React.FC<ConcurrentRunViewProps> = ({
   // Keep fast_qa and direct navigation ultra-clean without multi-agent chrome
   if (!isMultiTask) {
     const primarySub = run.subTasks[0];
-    const isCasualGreeting = /^(hi|hello|hey|yo|sup|good\s*(morning|afternoon|evening)|thanks?|thank\s*you)[!.\s]*$/i.test(
-      run.goal.trim()
-    );
-    const cleanText = isCasualGreeting
-      ? 'Hi! How can I help you with this page or across your tabs?'
-      : agg?.summary?.startsWith('Executed 1 isolated browser contexts')
-      ? primarySub?.extractedSummary || 'Ready — let me know what you would like me to check or summarize.'
-      : agg?.summary || primarySub?.extractedSummary || primarySub?.currentAction || 'Thinking...';
+    const cleanText =
+      agg?.summary || primarySub?.extractedSummary || primarySub?.currentAction || 'Thinking...';
 
     return (
       <div className="crv-minimal-wrap">
-        <p className="clean-assistant-intro">{cleanText}</p>
+        <MarkdownView content={cleanText} />
       </div>
     );
   }

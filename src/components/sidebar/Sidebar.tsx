@@ -18,7 +18,12 @@ const springTransition = {
 export const Sidebar: React.FC<SidebarProps> = ({ className = '' }) => {
   const { activePage, setActivePage, theme, toggleTheme } = useBrowserStore();
   const liveMultiCount = useAgentStore(
-    (s) => s.runs.filter((r) => r.status === 'running' || r.status === 'waiting_hitl').length
+    (s) =>
+      s.runs.filter(
+        (r) =>
+          (r.subTasks.length > 0 || r.intent === 'multi_task_web') &&
+          (r.status === 'running' || r.status === 'waiting_hitl')
+      ).length
   );
 
   useEffect(() => {
