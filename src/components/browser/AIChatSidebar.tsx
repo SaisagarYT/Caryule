@@ -28,7 +28,6 @@ import { useBrowserStore } from '../../store/useBrowserStore';
 import { useAgentStore } from '../../store/useAgentStore';
 import { useVoiceDictation } from '../../hooks/useVoiceDictation';
 import { ModelSelector } from '../common/ModelSelector';
-import { PixelIcon } from '../common/PixelIcon';
 import { SaaSComposer } from '../common/SaaSComposer';
 import {
   cancelRun,
@@ -898,7 +897,7 @@ export const AIChatSidebar: React.FC = () => {
           {messages.length === 0 && (
             <div className="clean-empty-state">
               <div className="clean-empty-icon-wrap" aria-hidden="true">
-                <PixelIcon name="spark" size={22} active />
+                <Cpu size={20} strokeWidth={1.7} />
               </div>
               <h2 className="clean-empty-title">What would you like to explore?</h2>
               <p className="clean-empty-subtitle">
