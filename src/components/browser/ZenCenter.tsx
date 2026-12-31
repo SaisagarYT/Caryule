@@ -1,10 +1,10 @@
-import React, { useState } from 'react';
-import { Camera, Cpu, Mic, Search } from 'lucide-react';
+﻿import React, { useEffect, useRef, useState } from 'react';
+import { Camera, Mic, Search, Square } from '../common/AppPixelIcon';
 import { useBrowserStore } from '../../store/useBrowserStore';
-import { useAgentStore } from '../../store/useAgentStore';
 import { useVoiceDictation } from '../../hooks/useVoiceDictation';
 import { CaruleMark } from '../common/CaruleMark';
 import { OrbActionButton } from '../common/OrbActionButton';
+import { PixelWorldMapCanvas } from './PixelWorldMapCanvas';
 import './ZenCenter.css';
 
 interface QuickShortcut {
@@ -87,28 +87,37 @@ const SHORTCUTS: QuickShortcut[] = [
 
 export const ZenCenter: React.FC = () => {
   const [value, setValue] = useState('');
-  const { navigateActiveTab, setAIChatSidebarOpen, searchEngine } = useBrowserStore();
-  const { spaces, activeSpaceId } = useAgentStore();
-  const activeSpace = spaces.find((s) => s.id === activeSpaceId) || spaces[0];
+  const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const { navigateActiveTab } = useBrowserStore();
 
-  const { isListening, toggleListening } = useVoiceDictation({
+  const {
+    isListening,
+    isSupported: speechSupported,
+    interimTranscript,
+    error: voiceError,
+    toggleListening,
+    stopListening,
+    dismissError,
+  } = useVoiceDictation({
     onTranscript: (transcript) => {
       setValue(transcript);
       navigateActiveTab(transcript);
     },
   });
 
+  // Dynamically grow up to 3 lines (~72px) as user types or dictates
+  useEffect(() => {
+    const el = textareaRef.current;
+    if (!el) return;
+    el.style.height = 'auto';
+    el.style.height = `${Math.min(el.scrollHeight, 72)}px`;
+  }, [value]);
+
   const handleSubmit = (e?: React.FormEvent) => {
     if (e) e.preventDefault();
-    if (!value.trim()) {
-      navigateActiveTab('https://www.google.com');
-      return;
-    }
-    navigateActiveTab(value.trim());
-  };
-
-  const handleAskCopilot = () => {
-    setAIChatSidebarOpen(true);
+    const clean = value.trim();
+    if (!clean) return;
+    navigateActiveTab(clean);
   };
 
   const handleLensClick = () => {
@@ -117,81 +126,98 @@ export const ZenCenter: React.FC = () => {
 
   return (
     <div className="zen-center-container">
-      {/* Brand Row: Minimal Monochrome Carule Mark + Wordmark */}
+      <PixelWorldMapCanvas />
+      {/* Brand Row: Minimal Monochrome Caryule Mark + Wordmark */}
       <div className="zen-brand-row">
         <div className="zen-brand-emblem" aria-hidden="true">
           <CaruleMark size={32} />
         </div>
-        <h1 className="zen-brand-title">Carule</h1>
+        <h1 className="zen-brand-title">Caryule</h1>
       </div>
 
-      {/* Two-Zone Monochrome Search & Copilot Tray */}
+      {/* Ultra-minimal web search bar */}
       <form onSubmit={handleSubmit} className="zen-input-form">
-        <div className={`saas-tray zen-search-tray ${isListening ? 'is-listening' : ''}`}>
-          <div className="saas-tray-header zen-search-tray-head">
-            <span className="saas-kicker saas-metric-num zen-tray-kicker">
-              <span>Home · {searchEngine.toUpperCase()} ·</span>
-              <span className="zen-space-name" title={activeSpace.name}>
-                {activeSpace.name}
+        <div className="saas-tray-card zen-search-inner-card" style={{ position: 'relative' }}>
+          {(isListening || voiceError) && (
+            <div className="saas-voice-popover" role="status" aria-live="polite">
+              {isListening && (
+                <span className="saas-voice-wave" aria-hidden="true">
+                  <span />
+                  <span />
+                  <span />
+                  <span />
+                </span>
+              )}
+              <span className={`saas-voice-text ${!interimTranscript ? 'is-muted' : ''}`.trim()}>
+                {voiceError || interimTranscript || 'Listening… speak into your mic'}
               </span>
-            </span>
-          </div>
-
-          <div className="saas-tray-card zen-search-inner-card">
-            <div className="zen-search-input-row">
-              <Search size={16} className="zen-search-glyph" aria-hidden="true" />
-              <input
-                type="text"
-                className="zen-address-input"
-                placeholder="Search the web or enter a destination..."
-                aria-label="Search the web or enter a destination"
-                value={value}
-                onChange={(e) => setValue(e.target.value)}
-                autoFocus
-              />
+              <button
+                type="button"
+                className="saas-voice-stop-btn"
+                onClick={isListening ? stopListening : dismissError}
+              >
+                {isListening ? (
+                  <>
+                    <Square size={10} fill="currentColor" />
+                    <span>Stop</span>
+                  </>
+                ) : (
+                  <span>Dismiss</span>
+                )}
+              </button>
             </div>
+          )}
 
-            <div className="saas-composer-toolbar zen-tray-toolbar">
-              <div className="saas-composer-tools-left">
-                <button
-                  type="button"
-                  className="saas-chip"
-                  onClick={handleAskCopilot}
-                >
-                  <Cpu size={12} strokeWidth={2} />
-                  <span>Open AI Copilot</span>
-                </button>
-              </div>
+          <div className="zen-search-input-row">
+            <Search size={17} className="zen-search-glyph" aria-hidden="true" />
+            <textarea
+              ref={textareaRef}
+              rows={1}
+              className="zen-address-input"
+              placeholder="Search the web or enter a URL..."
+              aria-label="Search the web or enter a URL"
+              value={value}
+              onChange={(e) => setValue(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' && !e.shiftKey) {
+                  e.preventDefault();
+                  handleSubmit();
+                }
+              }}
+              autoFocus
+            />
 
-              <div className="saas-composer-tools-right">
+            <div className="saas-composer-tools-right">
+              {speechSupported && (
                 <button
                   type="button"
                   className={`saas-ghost-icon-btn ${isListening ? 'is-listening' : ''}`}
                   onClick={toggleListening}
-                  title={isListening ? 'Listening...' : 'Search by voice'}
-                  aria-label="Search by voice"
+                  title={isListening ? 'Stop recording' : 'Search by voice'}
+                  aria-label={isListening ? 'Stop voice recording' : 'Search by voice'}
+                  aria-pressed={isListening}
                 >
-                  <Mic size={14} />
+                  {isListening ? <Square size={11} fill="currentColor" /> : <Mic size={15} />}
                 </button>
+              )}
 
-                <button
-                  type="button"
-                  className="saas-ghost-icon-btn"
-                  onClick={handleLensClick}
-                  title="Search by image (Google Lens)"
-                  aria-label="Search by image"
-                >
-                  <Camera size={14} />
-                </button>
+              <button
+                type="button"
+                className="saas-ghost-icon-btn"
+                onClick={handleLensClick}
+                title="Search by image (Google Lens)"
+                aria-label="Search by image"
+              >
+                <Camera size={15} />
+              </button>
 
-                <OrbActionButton
-                  mode="send"
-                  type="submit"
-                  disabled={false}
-                  ariaLabel="Search Web"
-                  title="Search Web"
-                />
-              </div>
+              <OrbActionButton
+                mode="send"
+                type="submit"
+                disabled={!value.trim()}
+                ariaLabel="Search Web"
+                title="Search Web"
+              />
             </div>
           </div>
         </div>
