@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+﻿import React, { useEffect, useRef, useState } from 'react';
 import {
   Moon,
   Sun,
@@ -23,7 +23,7 @@ import {
   EyeOff,
   LogIn,
   LogOut,
-} from 'lucide-react';
+} from '../common/AppPixelIcon';
 import { useBrowserStore } from '../../store/useBrowserStore';
 import { useAgentStore } from '../../store/useAgentStore';
 import { executeGoal } from '../../services/agentApi';
@@ -48,17 +48,19 @@ type SettingsTabId =
 const SETTINGS_TABS: Array<{
   id: SettingsTabId;
   label: string;
+  description: string;
+  group: 'Workspace' | 'Intelligence & Safety' | 'Preferences';
   keywords: string;
   dividerBefore?: boolean;
 }> = [
-  { id: 'behavior', label: 'While Carule works', keywords: 'background watch parallel live mode' },
-  { id: 'ai', label: 'AI & API Keys', keywords: 'api key openrouter llm model antigravity claude codex cursor mcp connect' },
-  { id: 'spaces', label: 'Isolated Spaces', keywords: 'spaces partition work personal research cookies' },
-  { id: 'security', label: 'Security & Vault', keywords: 'security ssrf hitl approval credential vault password' },
-  { id: 'skills', label: 'Local Skills', keywords: 'skills replay workflow cache' },
-  { id: 'appearance', label: 'Appearance & Defaults', keywords: 'theme dark light search engine model', dividerBefore: true },
-  { id: 'storage', label: 'History & Storage', keywords: 'history retention cleanup local storage clear' },
-  { id: 'shortcuts', label: 'Keyboard Shortcuts', keywords: 'shortcuts hotkeys ctrl' },
+  { id: 'behavior', label: 'Behavior', description: 'Control how Caryule executes tasks, pauses, and handles tabs.', group: 'Workspace', keywords: 'background watch parallel live mode while caryule works' },
+  { id: 'spaces', label: 'Isolated Spaces', description: 'Manage separate browser partitions, cookies, and login vaults.', group: 'Workspace', keywords: 'spaces partition work personal research cookies' },
+  { id: 'skills', label: 'Local Skills', description: 'Inspect and manage cached workflows for instant replay.', group: 'Workspace', keywords: 'skills replay workflow cache' },
+  { id: 'ai', label: 'AI & API Keys', description: 'Configure model providers, CLI bridges, and active intelligence.', group: 'Intelligence & Safety', keywords: 'api key openrouter llm model antigravity claude codex cursor mcp connect', dividerBefore: true },
+  { id: 'security', label: 'Security & Vault', description: 'Set guardrail policies, approval gates, and credential permissions.', group: 'Intelligence & Safety', keywords: 'security ssrf hitl approval credential vault password' },
+  { id: 'appearance', label: 'Appearance', description: 'Customize theme, default search engine, and base model.', group: 'Preferences', keywords: 'theme dark light search engine model defaults', dividerBefore: true },
+  { id: 'storage', label: 'Storage', description: 'Control history retention and clear local workspace data.', group: 'Preferences', keywords: 'history retention cleanup local storage clear' },
+  { id: 'shortcuts', label: 'Shortcuts', description: 'Quick keyboard bindings for navigation and browser control.', group: 'Preferences', keywords: 'shortcuts hotkeys ctrl' },
 ];
 
 const AGENT_CLIENTS = [
@@ -548,59 +550,106 @@ export const ProfilePage: React.FC = () => {
     }
   };
 
+  const activeTabMeta = SETTINGS_TABS.find((t) => t.id === activeTab) || SETTINGS_TABS[0];
+
   return (
     <div className="st-page">
       <aside className="st-nav-rail" aria-label="Settings categories">
-        <h1 className="st-nav-title">Settings</h1>
-        {SETTINGS_TABS.map((tab) => (
-          <React.Fragment key={tab.id}>
-            {tab.dividerBefore && <div className="st-nav-divider" />}
-            <button
-              type="button"
-              className={`st-nav-item ${!q && activeTab === tab.id ? 'is-active' : ''}`}
-              onClick={() => {
-                setSearchQuery('');
-                setActiveTab(tab.id);
-              }}
-            >
-              {renderTabIcon(tab.id)}
-              <span>{tab.label}</span>
-            </button>
-          </React.Fragment>
-        ))}
-      </aside>
+        <div className="st-nav-top">
+          <div className="st-nav-header">
+            <h1 className="st-nav-title">Settings</h1>
+            <span className="st-nav-version">Local</span>
+          </div>
 
-      <div className="st-main">
-        <div className="st-search-bar-wrap">
-          <div className="st-search-bar">
-            <Search size={15} />
+          <div className="st-rail-search">
+            <Search size={13} aria-hidden="true" />
             <input
               type="text"
               className="st-search-input"
-              placeholder="Search settings"
+              placeholder="Find a setting…"
+              aria-label="Search settings"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
             />
             {searchQuery && (
               <button
                 type="button"
-                className="st-inline-link-btn"
+                className="st-rail-search-clear"
                 onClick={() => setSearchQuery('')}
                 aria-label="Clear search"
               >
-                <X size={12} />
+                <X size={11} />
               </button>
             )}
           </div>
+
+          <nav className="st-nav-list" aria-label="Settings sections">
+            {SETTINGS_TABS.map((tab, idx) => {
+              const prevGroup = idx > 0 ? SETTINGS_TABS[idx - 1].group : null;
+              const showGroupLabel = tab.group !== prevGroup;
+              return (
+                <React.Fragment key={tab.id}>
+                  {showGroupLabel && (
+                    <div className={`st-nav-group-label ${idx > 0 ? 'has-gap' : ''}`}>
+                      {tab.group}
+                    </div>
+                  )}
+                  <button
+                    type="button"
+                    className={`st-nav-item ${!q && activeTab === tab.id ? 'is-active' : ''}`}
+                    onClick={() => {
+                      setSearchQuery('');
+                      setActiveTab(tab.id);
+                    }}
+                  >
+                    <span className="st-nav-item-icon">{renderTabIcon(tab.id)}</span>
+                    <span className="st-nav-item-label">{tab.label}</span>
+                  </button>
+                </React.Fragment>
+              );
+            })}
+          </nav>
         </div>
 
+        <div className="st-rail-footer">
+          <div className="st-rail-meta-card">
+            <div className="st-rail-meta-row">
+              <span className="st-rail-meta-label">Active space</span>
+              <span className="st-rail-meta-val">{activeSpaceObj?.name || 'Default'}</span>
+            </div>
+            <div className="st-rail-meta-stats">
+              <span>{runs.length} runs</span>
+              <span className="st-rail-meta-dot">·</span>
+              <span>{savedSkills.length} skills</span>
+              <span className="st-rail-meta-dot">·</span>
+              <span>{spaces.length} spaces</span>
+            </div>
+          </div>
+        </div>
+      </aside>
+
+      <div className="st-main">
         <div className="st-scroll">
           <div className="st-container">
-          {/* 1. While Carule Works */}
+            {!q && (
+              <header className="st-main-header">
+                <span className="st-main-kicker">{activeTabMeta.group}</span>
+                <h2 className="st-page-title">{activeTabMeta.label}</h2>
+                <p className="st-page-subtitle">{activeTabMeta.description}</p>
+              </header>
+            )}
+            {q && (
+              <header className="st-main-header">
+                <span className="st-main-kicker">Search</span>
+                <h2 className="st-page-title">Results for “{searchQuery.trim()}”</h2>
+                <p className="st-page-subtitle">Showing matching settings across all categories.</p>
+              </header>
+            )}
+          {/* 1. While Caryule Works */}
           {showSection('behavior') && (
           <section className="st-section" aria-labelledby="st-heading-behavior">
             <h2 id="st-heading-behavior" className="st-section-title">
-              While Carule works
+              While Caryule works
             </h2>
             <div className="st-group">
               <SwitchRow
@@ -619,7 +668,7 @@ export const ProfilePage: React.FC = () => {
               />
               <SwitchRow
                 id="st-working-pill"
-                title="Show when Carule is working on a page"
+                title="Show when Caryule is working on a page"
                 subtitle="Display a compact Take over pill inside watched pages so you can step in anytime."
                 checked={securityPolicy.showWorkingBanner}
                 onToggle={() =>
