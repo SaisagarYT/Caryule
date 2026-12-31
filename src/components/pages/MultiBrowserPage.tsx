@@ -1,6 +1,6 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+﻿import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { ArrowLeft, Check, ChevronDown, ChevronRight, PanelRight, RotateCcw, X } from 'lucide-react';
+import { ArrowLeft, Check, ChevronDown, ChevronRight, PanelRight, X } from '../common/AppPixelIcon';
 import { CaruleMark } from '../common/CaruleMark';
 import { useBrowserStore } from '../../store/useBrowserStore';
 import { useAgentStore } from '../../store/useAgentStore';
@@ -90,6 +90,50 @@ export const MultiBrowserPage: React.FC = () => {
     [activeRun, inspectTarget]
   );
 
+  const [brainTick, setBrainTick] = useState(0);
+  useEffect(() => {
+    if (!activeRun || activeRun.status !== 'running') return;
+    const id = window.setInterval(() => setBrainTick((t) => t + 1), 2500);
+    return () => window.clearInterval(id);
+  }, [activeRun?.id, activeRun?.status]);
+
+  const brainMonitorText = useMemo(() => {
+    if (!activeRun) return '';
+    const subs = activeRun.subTasks;
+    if (subs.length === 0) {
+      return activeRun.status === 'running'
+        ? 'Planning execution…'
+        : activeRun.intentReason;
+    }
+    const waitingHitl = subs.filter((s) => s.phase === 'waiting_hitl');
+    const paused = subs.filter((s) => s.phase === 'paused');
+    const done = subs.filter((s) => s.phase === 'completed');
+    const active = subs.filter(
+      (s) => s.phase === 'planner' || s.phase === 'browser' || s.phase === 'critique' || s.phase === 'recovery'
+    );
+    const queuedStage2 = subs.filter(
+      (s) => (s.stage || 1) > 1 && s.phase !== 'completed' && s.progress === 0
+    );
+
+    if (waitingHitl.length > 0) {
+      return `Awaiting approval on ${waitingHitl.map((s) => s.contextId).join(', ')}`;
+    }
+    if (paused.length > 0 && active.length === 0) {
+      return `${paused.length} worker${paused.length === 1 ? '' : 's'} paused for takeover`;
+    }
+    if (activeRun.status === 'running' && active.length > 0) {
+      const ticker = active
+        .map((s) => `${s.contextId} ${s.progress}%`)
+        .join(' · ');
+      const handoffNote = queuedStage2.length > 0 ? ' · Stage 2 queued' : '';
+      return `Supervising ${active.length}/${subs.length} · ${ticker}${handoffNote}`;
+    }
+    if (done.length === subs.length) {
+      return `Verified ${done.length}/${subs.length} worker${subs.length === 1 ? '' : 's'} · Complete`;
+    }
+    return activeRun.orchestratorThought || activeRun.intentReason;
+  }, [activeRun, brainTick]);
+
   useEffect(() => {
     if (inspectedSubTask && inspectTarget?.section === 'recording') {
       setReplayStepIndex(Math.max(0, inspectedSubTask.steps.length - 1));
@@ -177,29 +221,56 @@ export const MultiBrowserPage: React.FC = () => {
               <span className="ex-topbar-divider" aria-hidden="true" />
             </>
           )}
-          <button
-            type="button"
-            className={watchingSubTask ? 'ex-topbar-crumb is-link' : 'ex-topbar-crumb'}
-            disabled={!watchingSubTask}
-            onClick={() => {
-              setWatchingSubTaskId(null);
-              setWorkerMenuOpen(false);
-            }}
-          >
-            Orchestrator
-          </button>
+          {activeRun || watchingSubTask ? (
+            <button
+              type="button"
+              className="ex-topbar-crumb is-link"
+              onClick={() => {
+                if (watchingSubTask) {
+                  setWatchingSubTaskId(null);
+                  setWorkerMenuOpen(false);
+                } else {
+                  setActiveRunId(null);
+                  setInspectTarget(null);
+                }
+              }}
+            >
+              Orchestrator
+            </button>
+          ) : (
+            <span className="ex-topbar-crumb">Orchestrator</span>
+          )}
           <ChevronRight size={13} className="text-[var(--text-3)]" aria-hidden="true" />
-          <button
-            type="button"
-            className={watchingSubTask ? 'ex-topbar-crumb is-link' : 'ex-topbar-title is-static'}
-            disabled={!watchingSubTask}
-            onClick={() => {
-              setWatchingSubTaskId(null);
-              setWorkerMenuOpen(false);
-            }}
-          >
-            {topologyLabel}
-          </button>
+          {activeRun ? (
+            <>
+              {watchingSubTask ? (
+                <button
+                  type="button"
+                  className="ex-topbar-crumb is-link ex-topbar-run-title"
+                  title={activeRun.customTitle || activeRun.goal}
+                  onClick={() => {
+                    setWatchingSubTaskId(null);
+                    setWorkerMenuOpen(false);
+                  }}
+                >
+                  {activeRun.customTitle || activeRun.goal}
+                </button>
+              ) : (
+                <span
+                  className="ex-topbar-title ex-topbar-run-title"
+                  aria-current="page"
+                  title={activeRun.customTitle || activeRun.goal}
+                >
+                  {activeRun.customTitle || activeRun.goal}
+                </span>
+              )}
+              <span className="ex-topbar-mode-tag">{topologyLabel}</span>
+            </>
+          ) : (
+            <span className="ex-topbar-title" aria-current="page">
+              {topologyLabel}
+            </span>
+          )}
           {watchingSubTask && activeRun && (
             <>
               <ChevronRight size={13} className="text-[var(--text-3)]" aria-hidden="true" />
@@ -256,45 +327,19 @@ export const MultiBrowserPage: React.FC = () => {
               <span>{watchStatus.label}</span>
             </span>
           ) : (
-            <>
-              {!activeRun && runs.length > 0 && !runsDrawerOpen && (
-                <button
-                  type="button"
-                  className="ex-ghost-btn"
-                  onClick={() => setActiveRunId(runs[0].id)}
-                >
-                  <RotateCcw size={12} />
-                  <span>Last Run</span>
-                </button>
+            <button
+              type="button"
+              className={`ex-icon-btn ex-runs-toggle-btn ${runsDrawerOpen ? 'is-open' : ''}`}
+              aria-label="Toggle runs drawer"
+              aria-expanded={runsDrawerOpen}
+              title="Orchestration runs"
+              onClick={() => setRunsDrawerOpen((v) => !v)}
+            >
+              <PanelRight size={14} />
+              {runs.some((r) => r.status === 'running') && !runsDrawerOpen && (
+                <span className="ex-runs-toggle-dot" aria-hidden="true" />
               )}
-              {activeRun && !runsDrawerOpen && (
-                <button
-                  type="button"
-                  className="ex-ghost-btn"
-                  onClick={() => {
-                    setActiveRunId(null);
-                    setWatchingSubTaskId(null);
-                    setInspectTarget(null);
-                  }}
-                >
-                  <RotateCcw size={12} />
-                  <span>Clear</span>
-                </button>
-              )}
-              <button
-                type="button"
-                className={`ex-icon-btn ex-runs-toggle-btn ${runsDrawerOpen ? 'is-open' : ''}`}
-                aria-label="Toggle runs drawer"
-                aria-expanded={runsDrawerOpen}
-                title="Orchestration runs"
-                onClick={() => setRunsDrawerOpen((v) => !v)}
-              >
-                <PanelRight size={14} />
-                {runs.some((r) => r.status === 'running') && !runsDrawerOpen && (
-                  <span className="ex-runs-toggle-dot" aria-hidden="true" />
-                )}
-              </button>
-            </>
+            </button>
           )}
         </div>
       </header>
@@ -312,7 +357,7 @@ export const MultiBrowserPage: React.FC = () => {
                     <div className="ex-standby-emblem" aria-hidden="true">
                       <CaruleMark size={44} />
                     </div>
-                    <h1 className="ex-standby-heading">What should Carule orchestrate?</h1>
+                    <h1 className="ex-standby-heading">What should Caryule orchestrate?</h1>
                   </div>
                   <div className="ex-standby-dock-slot">
                     <AntigravityPromptBar
@@ -323,7 +368,8 @@ export const MultiBrowserPage: React.FC = () => {
                 </div>
               ) : (
                 <div className="ex-flow-stage" ref={stageRef}>
-                  {(activeRun.subTasks.length > 1 || activeRun.subTasks.length === 0) && (
+                  {(activeRun.subTasks.length === 0 ||
+                    activeRun.subTasks.some((s) => (s.stage || 1) > 1)) && (
                     <div className="saas-tray ex-orchestrator-tray" ref={orchestratorRef}>
                       <div className="saas-tray-header">
                         <span className="saas-kicker saas-metric-num ex-orchestrator-kicker">
@@ -340,28 +386,31 @@ export const MultiBrowserPage: React.FC = () => {
                               : `${activeRun.subTasks.length} workers`}
                           </span>
                         </span>
-                        {activeRun.topology && activeRun.subTasks.length > 0 && (
-                          <span className="ex-orchestrator-mode-pill">
-                            {activeRun.topology === 'coordinated'
-                              ? 'Coordinated'
-                              : activeRun.topology === 'parallel'
-                                ? 'Parallel'
-                                : 'Single'}
-                          </span>
-                        )}
                       </div>
                       <div className="saas-tray-card ex-orchestrator-goal-card">
-                        <div className="ex-orchestrator-goal" title={activeRun.goal}>
-                          {activeRun.goal}
+                        <div
+                          className="ex-orchestrator-goal"
+                          title={
+                            activeRun.customTitle ||
+                            (activeRun.status === 'running' && activeRun.subTasks.length === 0
+                              ? 'Orchestrator is thinking...'
+                              : activeRun.goal)
+                          }
+                        >
+                          {activeRun.customTitle ||
+                            (activeRun.status === 'running' && activeRun.subTasks.length === 0
+                              ? 'Orchestrator is thinking...'
+                              : activeRun.goal)}
                         </div>
                         <div className="ex-orchestrator-thinking">
-                          {activeRun.status === 'running' && activeRun.subTasks.length === 0 && (
+                          {activeRun.status === 'running' && (
                             <span className="ex-thinking-dot" aria-hidden="true" />
                           )}
-                          <span>
-                            {activeRun.subTasks.length === 0 && activeRun.status === 'running'
-                              ? 'Thinking — decomposing goal and deciding single, parallel, or coordinated stages...'
-                              : activeRun.intentReason}
+                          <span
+                            className={activeRun.status === 'running' ? 'ex-shimmer-text' : ''}
+                            title={brainMonitorText}
+                          >
+                            {brainMonitorText}
                           </span>
                         </div>
                       </div>
@@ -433,43 +482,62 @@ export const MultiBrowserPage: React.FC = () => {
           )}
         </AnimatePresence>
 
-        {!watchingSubTask && runsDrawerOpen && (
-          <RunsDrawer
-            runs={runs.filter((r) => r.subTasks.length > 0 || r.intent === 'multi_task_web')}
-            activeRunId={activeRunId}
-            onSelectRun={(runId) => {
-              setActiveRunId(runId);
-              setWatchingSubTaskId(null);
-              setInspectTarget(null);
-            }}
-            onNewRun={() => {
-              setActiveRunId(null);
-              setWatchingSubTaskId(null);
-              setInspectTarget(null);
-            }}
-            onRerunGoal={(goal) => {
-              setWatchingSubTaskId(null);
-              setInspectTarget(null);
-              void executeGoal(goal, {
-                model: selectedModel,
-                forceBrowserExecution: true,
-                onRunStarted: (run) => setActiveRunId(run.id),
-              });
-            }}
-            onDeleteRun={(run: TaskRun) => {
-              run.subTasks.forEach((s) => cancelSubTask(run.id, s.id));
-              if (watchingSubTaskId && run.subTasks.some((s) => s.id === watchingSubTaskId)) {
-                setWatchingSubTaskId(null);
-              }
-              removeRun(run.id);
-            }}
-            onClearFinished={clearCompletedRuns}
-            onTogglePin={togglePinRun}
-            onRenameRun={renameRun}
-            onUndoRestore={restoreRuns}
-            onCloseDrawer={() => setRunsDrawerOpen(false)}
-          />
-        )}
+        <AnimatePresence initial={false}>
+          {!watchingSubTask && runsDrawerOpen && (
+            <motion.div
+              key="runs-drawer-shell"
+              className="ex-runs-drawer-shell"
+              initial={{ width: 0, opacity: 0 }}
+              animate={{ width: 306, opacity: 1 }}
+              exit={{ width: 0, opacity: 0 }}
+              transition={{ duration: 0.26, ease: [0.22, 1, 0.36, 1] }}
+            >
+              <motion.div
+                className="ex-runs-drawer-slide"
+                initial={{ x: 24, opacity: 0 }}
+                animate={{ x: 0, opacity: 1 }}
+                exit={{ x: 24, opacity: 0 }}
+                transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+              >
+                <RunsDrawer
+                  runs={runs.filter((r) => r.subTasks.length > 0)}
+                  activeRunId={activeRunId}
+                  onSelectRun={(runId) => {
+                    setActiveRunId(runId);
+                    setWatchingSubTaskId(null);
+                    setInspectTarget(null);
+                  }}
+                  onNewRun={() => {
+                    setActiveRunId(null);
+                    setWatchingSubTaskId(null);
+                    setInspectTarget(null);
+                  }}
+                  onRerunGoal={(goal) => {
+                    setWatchingSubTaskId(null);
+                    setInspectTarget(null);
+                    void executeGoal(goal, {
+                      model: selectedModel,
+                      forceBrowserExecution: true,
+                      onRunStarted: (run) => setActiveRunId(run.id),
+                    });
+                  }}
+                  onDeleteRun={(run: TaskRun) => {
+                    run.subTasks.forEach((s) => cancelSubTask(run.id, s.id));
+                    if (watchingSubTaskId && run.subTasks.some((s) => s.id === watchingSubTaskId)) {
+                      setWatchingSubTaskId(null);
+                    }
+                    removeRun(run.id);
+                  }}
+                  onClearFinished={clearCompletedRuns}
+                  onTogglePin={togglePinRun}
+                  onRenameRun={renameRun}
+                  onUndoRestore={restoreRuns}
+                  onCloseDrawer={() => setRunsDrawerOpen(false)}
+                />
+              </motion.div>
+            </motion.div>
+          )}
+        </AnimatePresence>
       </div>
 
       {/* Node Menu Inspector Drawer */}

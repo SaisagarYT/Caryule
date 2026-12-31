@@ -1,5 +1,5 @@
 import React from 'react';
-import { Globe, Search } from 'lucide-react';
+import { Globe, Search } from '../common/AppPixelIcon';
 import type { SubTask } from '../../types/agent';
 
 type SiteKind = 'github' | 'linear' | 'notion' | 'search' | 'generic';
@@ -82,10 +82,6 @@ export const WorkerPagePreview: React.FC<WorkerPagePreviewProps> = ({
   const siteKind = detectSiteKind(subTask);
   const { host, searchQuery } = getHostLabel(subTask);
   const recentSteps = subTask.steps.slice(-3);
-  const latestStep = subTask.steps[subTask.steps.length - 1];
-  const latestCaption =
-    latestStep?.humanCaption || latestStep?.action || subTask.currentAction;
-  const activeMmid = latestStep?.mmid;
 
   const isEmptyOrWaiting =
     subTask.phase === 'waiting_hitl' ||
@@ -113,18 +109,10 @@ export const WorkerPagePreview: React.FC<WorkerPagePreviewProps> = ({
             className="ex-worker-preview-img"
           />
           {isRunning && (
-            <>
-              <span className="ex-preview-live-pill">
-                <span className="ex-preview-tag-dot" aria-hidden="true" />
-                <span>Live</span>
-              </span>
-              {latestCaption && (
-                <span className="ex-preview-caption">
-                  {activeMmid ? `[${activeMmid}] ` : ''}
-                  {latestCaption}
-                </span>
-              )}
-            </>
+            <span className="ex-preview-live-pill">
+              <span className="ex-preview-tag-dot" aria-hidden="true" />
+              <span>Live</span>
+            </span>
           )}
         </div>
       ) : (
@@ -155,7 +143,7 @@ export const WorkerPagePreview: React.FC<WorkerPagePreviewProps> = ({
             <div className="ex-mini-ui" aria-hidden="true">
               <div className="ex-mini-header">
                 <span className="ex-mini-brand">
-                  {searchQuery ? `search · ${searchQuery}` : subTask.targetUrl}
+                  {searchQuery ? `search · ${searchQuery}` : host}
                 </span>
                 <span className="ex-mini-badge">
                   {subTask.phase === 'completed'
@@ -173,9 +161,7 @@ export const WorkerPagePreview: React.FC<WorkerPagePreviewProps> = ({
                         key={step.id}
                         className={`ex-mini-item ${isRunning && isLatest ? 'is-target' : ''}`}
                       >
-                        <span className="ex-mini-step-phase">{step.phase}</span>
-                        <span className="ex-mini-item-text">{step.action}</span>
-                        {step.mmid && <span className="ex-mini-badge">{step.mmid}</span>}
+                        <span className="ex-mini-item-text">{step.humanCaption || step.action}</span>
                       </div>
                     );
                   })}
@@ -202,15 +188,7 @@ export const WorkerPagePreview: React.FC<WorkerPagePreviewProps> = ({
             </div>
           )}
 
-          {isRunning && (
-            <>
-              <span className="ex-preview-scanline" aria-hidden="true" />
-              <span className="ex-preview-caption">
-                {activeMmid ? `[${activeMmid}] ` : ''}
-                {latestCaption}
-              </span>
-            </>
-          )}
+          {isRunning && <span className="ex-preview-scanline" aria-hidden="true" />}
         </div>
       )}
     </button>

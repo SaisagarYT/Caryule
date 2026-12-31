@@ -65,8 +65,6 @@ export const SaaSComposer: React.FC<SaaSComposerProps> = ({
 
   return (
     <div className={`saas-composer-root ${className}`.trim()}>
-      {popover}
-
       <form
         className={`saas-bezel ${compact || !topTray ? 'is-compact' : ''}`}
         onSubmit={(e) => {
@@ -81,6 +79,7 @@ export const SaaSComposer: React.FC<SaaSComposerProps> = ({
         {!compact && topTray && <div className="saas-bezel-top">{topTray}</div>}
 
         <div className="saas-composer-card">
+          {popover}
           {bodyContent ?? (
             <textarea
               ref={textareaRef}

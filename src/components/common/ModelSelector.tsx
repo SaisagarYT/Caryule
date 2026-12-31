@@ -1,7 +1,7 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { AnimatePresence, motion } from 'framer-motion';
-import { Check, ChevronDown, ChevronRight, Cpu, LogIn, RefreshCw } from 'lucide-react';
+import { Check, ChevronDown, ChevronRight, Cpu, LogIn, RefreshCw } from './AppPixelIcon';
 import { useAgentStore } from '../../store/useAgentStore';
 import { useBrowserStore } from '../../store/useBrowserStore';
 import type { AgentModel } from '../../types';
@@ -187,12 +187,14 @@ export const ModelSelector: React.FC<ModelSelectorProps> = ({ ariaLabel = 'Reaso
     }
   };
 
-  const handleSelectModel = async (modelId: string) => {
+  const handleSelectModel = async (modelId: string, closeAfter = true) => {
     const backendUrl = useAgentStore.getState().backendUrl;
     const targetProvider = modelProviderMapRef.current.get(modelId);
     setConfiguredModel(modelId);
     if (targetProvider) setActiveProvider(targetProvider);
-    setOpen(false);
+    if (closeAfter) {
+      setOpen(false);
+    }
     setHoveredBaseId(null);
     try {
       await fetch(`${backendUrl}/api/settings`, {
@@ -350,39 +352,28 @@ export const ModelSelector: React.FC<ModelSelectorProps> = ({ ariaLabel = 'Reaso
               >
               <motion.div
                 className={`ms-portal-row ${menuPos.flipSub ? 'is-flipped' : ''}`.trim()}
-                style={{ flexDirection: menuPos.flipSub ? 'row-reverse' : 'row' }}
+                style={{
+                  flexDirection: menuPos.flipSub ? 'row-reverse' : 'row',
+                  transformOrigin: 'bottom center',
+                }}
                 onMouseLeave={scheduleClearHover}
-                initial={{ opacity: 0, y: 6, scale: 0.98 }}
+                initial={{ opacity: 0, y: 18, scale: 0.985 }}
                 animate={{ opacity: 1, y: 0, scale: 1 }}
-                exit={{ opacity: 0, y: 4, scale: 0.98 }}
-                transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
+                exit={{ opacity: 0, y: 12, scale: 0.985 }}
+                transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
               >
                 <div
                   className="ms-card ms-card-main"
                   style={{ width: menuPos.mainWidth }}
                 >
                   <div className="ms-main-top">
-                  <div className="ms-head">
-                    <span className="ms-head-title">Model</span>
-                    <button
-                      type="button"
-                      className="ms-refresh-btn"
-                      onClick={() => void syncFromBackend(true)}
-                      disabled={refreshing}
-                      title="Refresh & detect models"
-                      aria-label="Refresh models"
-                    >
-                      <RefreshCw size={12} className={refreshing ? 'animate-spin' : ''} />
-                    </button>
-                  </div>
-
                   {!isAuthenticated ? (
                     <>
                       <div className="ms-empty">
                         {statusNote ||
                           (activeProvider === 'agy-cli'
-                            ? 'Sign in with Antigravity to load models.'
-                            : 'Configure your AI provider in Settings to load models.')}
+                            ? 'Sign in required'
+                            : 'Configure provider')}
                       </div>
                       <button
                         type="button"
@@ -397,119 +388,80 @@ export const ModelSelector: React.FC<ModelSelectorProps> = ({ ariaLabel = 'Reaso
                       >
                         <LogIn size={12} />
                         <span>
-                          {activeProvider === 'agy-cli' ? 'Sign in to Antigravity' : 'Open AI Settings'}
+                          {activeProvider === 'agy-cli' ? 'Sign in' : 'Settings'}
                         </span>
                       </button>
                     </>
                   ) : modelGroups.length > 0 ? (
-                    modelGroups.map((group) => {
-                      const isGroupSelected =
-                        group.baseId === configuredModel ||
-                        group.levels.some((l) => l.id === configuredModel);
-                      const currentGroupLevel = group.levels.find((l) => l.id === configuredModel)?.level;
-                      const isSubOpen = hoveredBaseId === group.baseId && group.levels.length > 0;
-                      return (
-                        <button
-                          key={group.baseId}
-                          type="button"
-                          className={`ms-item ${isGroupSelected ? 'is-selected' : ''} ${
-                            isSubOpen ? 'is-subopen' : ''
-                          }`.trim()}
-                          onMouseEnter={() => {
-                            if (group.levels.length > 0) {
-                              keepHoverOpen(group.baseId);
-                            } else {
-                              scheduleClearHover();
-                            }
-                          }}
-                          onClick={() => {
-                            if (group.levels.length > 0) {
-                              keepHoverOpen(group.baseId);
-                            } else {
-                              void handleSelectModel(group.defaultModelId);
-                            }
-                          }}
-                        >
-                          <span className="ms-item-left">
-                            <Cpu size={13} className="ms-trigger-icon" />
-                            <span className="ms-item-name">{group.name}</span>
-                          </span>
-                          <span className="ms-item-meta">
-                            {currentGroupLevel && <span>{currentGroupLevel}</span>}
-                            {group.levels.length > 0 ? (
-                              <ChevronRight size={12} />
-                            ) : isGroupSelected ? (
-                              <Check size={12} />
-                            ) : null}
-                          </span>
-                        </button>
-                      );
-                    })
-                  ) : (
-                    <div className="ms-empty">{statusNote || 'No models returned by provider.'}</div>
-                  )}
+                    <>
+                      {modelGroups.map((group) => {
+                        const isGroupSelected =
+                          group.baseId === configuredModel ||
+                          group.levels.some((l) => l.id === configuredModel);
+                        const currentGroupLevel = group.levels.find((l) => l.id === configuredModel)?.level;
+                        return (
+                          <button
+                            key={group.baseId}
+                            type="button"
+                            className={`ms-item ${isGroupSelected ? 'is-selected' : ''}`.trim()}
+                            onClick={() => {
+                              const hasLevels = group.levels.length > 0;
+                              void handleSelectModel(
+                                isGroupSelected && hasLevels
+                                  ? configuredModel
+                                  : group.defaultModelId,
+                                !hasLevels
+                              );
+                            }}
+                          >
+                            <span className="ms-item-left">
+                              <span className="ms-item-name">{group.name}</span>
+                            </span>
+                            <span className="ms-item-meta">
+                              {currentGroupLevel && <span>{currentGroupLevel}</span>}
+                              {isGroupSelected && <Check size={12} />}
+                            </span>
+                          </button>
+                        );
+                      })}
 
-                  {isAuthenticated && statusNote && modelGroups.length > 0 && (
-                    <div className="ms-note">{statusNote}</div>
+                      {(() => {
+                        const activeGroup =
+                          modelGroups.find(
+                            (g) =>
+                              g.baseId === configuredModel ||
+                              g.levels.some((l) => l.id === configuredModel)
+                          ) || modelGroups[0];
+                        if (!activeGroup || activeGroup.levels.length === 0) return null;
+                        return (
+                          <div className="ms-level-strip" role="group" aria-label={`${activeGroup.name} level`}>
+                            {activeGroup.levels.map((lvl) => {
+                              const active = lvl.id === configuredModel;
+                              return (
+                                <button
+                                  key={lvl.id}
+                                  type="button"
+                                  className={`ms-level-pill ${active ? 'is-selected' : ''}`.trim()}
+                                  onClick={() => void handleSelectModel(lvl.id)}
+                                >
+                                  {lvl.level.replace('Extra High', 'X-High')}
+                                </button>
+                              );
+                            })}
+                          </div>
+                        );
+                      })()}
+                    </>
+                  ) : refreshing && modelGroups.length === 0 ? (
+                    <div className="ms-skeleton-list" aria-busy="true" aria-label="Loading models">
+                      <span className="ms-skeleton ms-skeleton-row" />
+                      <span className="ms-skeleton ms-skeleton-row" />
+                    </div>
+                  ) : (
+                    <div className="ms-empty">{statusNote || 'No models'}</div>
                   )}
                   </div>
-
-                  {isAuthenticated && tierInfo && (
-                    <div className="ms-footer">
-                      <span className="ms-footer-tier">{tierInfo.name}</span>
-                      {tierInfo.upgradeUri && (
-                        <button
-                          type="button"
-                          className="ms-plan-btn"
-                          onClick={() => {
-                            setOpen(false);
-                            useBrowserStore.getState().openTab(tierInfo.upgradeUri!, tierInfo.name);
-                            useBrowserStore.getState().setActivePage('single-browser');
-                          }}
-                        >
-                          <span>Upgrade</span>
-                        </button>
-                      )}
-                    </div>
-                  )}
                 </div>
-
-                <AnimatePresence>
-                  {submenuGroup && (
-                    <motion.div
-                      key={submenuGroup.baseId}
-                      className="ms-card-sub-wrap"
-                      onMouseEnter={() => keepHoverOpen(submenuGroup.baseId)}
-                      onMouseLeave={scheduleClearHover}
-                      initial={{ opacity: 0, x: menuPos.flipSub ? 4 : -4, scale: 0.98 }}
-                      animate={{ opacity: 1, x: 0, scale: 1 }}
-                      exit={{ opacity: 0, x: menuPos.flipSub ? 4 : -4, scale: 0.98 }}
-                      transition={{ duration: 0.14, ease: [0.22, 1, 0.36, 1] }}
-                    >
-                      <div className="ms-card ms-card-sub">
-                        <div className="ms-sub-head">
-                          <span className="ms-sub-title">
-                            {submenuGroup.levelCategory || 'Thinking effort'}
-                          </span>
-                        </div>
-                        {submenuGroup.levels.map((lvl) => {
-                          const active = lvl.id === configuredModel;
-                          return (
-                            <button
-                              key={lvl.id}
-                              type="button"
-                              className={`ms-item ms-sub-item ${active ? 'is-selected' : ''}`.trim()}
-                              onClick={() => void handleSelectModel(lvl.id)}
-                            >
-                              <span>{lvl.level}</span>
-                              {active && <Check size={12} />}
-                            </button>
-                          );
-                        })}
-                      </div>
-                    </motion.div>
-                  )}
-                </AnimatePresence>
               </motion.div>
               </div>
             )}
@@ -532,9 +484,13 @@ export const ModelSelector: React.FC<ModelSelectorProps> = ({ ariaLabel = 'Reaso
         }}
       >
         <Cpu size={12} className="ms-trigger-icon" />
-        <span className={`ms-trigger-label ${!isAuthenticated ? 'ms-trigger-muted' : ''}`.trim()}>
-          {pillModelName}
-        </span>
+        {refreshing && !configuredModel ? (
+          <span className="ms-skeleton ms-skeleton-pill" aria-label="Loading models" />
+        ) : (
+          <span className={`ms-trigger-label ${!isAuthenticated ? 'ms-trigger-muted' : ''}`.trim()}>
+            {pillModelName}
+          </span>
+        )}
         {pillLevelName && <span className="ms-trigger-level">{pillLevelName}</span>}
         <ChevronDown size={12} style={{ flexShrink: 0 }} />
       </button>

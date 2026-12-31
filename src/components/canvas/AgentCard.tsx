@@ -5,10 +5,9 @@ import {
   Play,
   Square,
   ListChecks,
-  Coins,
   Film,
   Terminal,
-} from 'lucide-react';
+} from '../common/AppPixelIcon';
 import { PixelMatrix } from '../common/PixelMatrix';
 import { WorkerPagePreview } from './WorkerPagePreview';
 import type { SubTask, TaskPhase } from '../../types/agent';
@@ -32,6 +31,9 @@ const getDisplayState = (sub: SubTask): { label: string; tone: string } => {
       return { label: 'Waiting', tone: 'waiting' };
     }
     return { label: 'Resume', tone: 'resume' };
+  }
+  if ((sub.stage || 1) > 1 && sub.progress === 0 && phase !== 'completed' && phase !== 'failed' && phase !== 'cancelled') {
+    return { label: 'Waiting', tone: 'waiting' };
   }
   if (phase === 'completed') return { label: 'Done', tone: 'done' };
   if (phase === 'failed' || phase === 'cancelled') return { label: 'Stopped', tone: 'stopped' };
@@ -93,28 +95,37 @@ export const AgentCard: React.FC<AgentCardProps> = ({
     }
   })();
 
-  const summaryText =
-    subTask.phase === 'completed' && subTask.extractedSummary
-      ? subTask.extractedSummary
-      : subTask.currentAction;
+  const isQueuedStage2 =
+    (subTask.stage || 1) > 1 &&
+    subTask.progress === 0 &&
+    subTask.phase !== 'completed' &&
+    subTask.phase !== 'failed' &&
+    subTask.phase !== 'cancelled';
+
+  const rawSummaryText = isQueuedStage2
+    ? 'Waiting for Stage 1 handoff'
+    : subTask.phase === 'completed' && subTask.extractedSummary
+    ? subTask.extractedSummary
+    : subTask.currentAction;
+
+  const summaryText = rawSummaryText
+    .replace(/`+/g, '')
+    .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
+    .replace(/\s+/g, ' ')
+    .trim();
 
   return (
-    <article
+    <div
       data-worker-id={subTask.id}
-      className={`saas-tray ex-worker-tray ${isWatching ? 'is-watching' : ''} ${
+      className={`ex-worker-node ${isWatching ? 'is-watching' : ''} ${
         isRunning ? 'is-running' : subTask.phase === 'completed' ? 'is-done' : ''
-      } ${
-        compact ? 'is-compact' : ''
-      }`}
-      aria-label={`${subTask.targetApp} worker card`}
+      } ${compact ? 'is-compact' : ''}`}
     >
-      {/* Top Tray Header Strip: ctx-N · APP   [Stage badge] • Status */}
-      <div className="saas-tray-header ex-worker-tray-head">
-        <span className="saas-kicker saas-metric-num ex-worker-kicker" title={`${subTask.contextId} · ${subTask.targetApp}`}>
-          {subTask.contextId} · {subTask.targetApp.toUpperCase()}
-        </span>
-
-        <div className="ex-worker-head-right">
+      {/* Floating State Pill + Stem (Excalidraw-aligned) */}
+      <div className="ex-worker-state-wrap">
+        <div className={`ex-worker-state-pill tone-${tone}`}>
+          <span className="ex-worker-status-dot" aria-hidden="true" />
+          <span>{stateLabel}</span>
           {((subTask.stage && subTask.stage > 1) ||
             (subTask.handoffFrom && subTask.handoffFrom.length > 0)) && (
             <span className="ex-stage-pill">
@@ -122,12 +133,22 @@ export const AgentCard: React.FC<AgentCardProps> = ({
               {subTask.handoffFrom && subTask.handoffFrom.length > 0 ? ' · Handoff' : ''}
             </span>
           )}
-          <span className={`ex-worker-status tone-${tone}`}>
-            <span className="ex-worker-status-dot" aria-hidden="true" />
-            <span>{stateLabel}</span>
+        </div>
+        <span className="ex-worker-state-stem" aria-hidden="true" />
+      </div>
+
+      <article
+        className={`saas-tray ex-worker-tray ${isWatching ? 'is-watching' : ''} ${
+          isRunning ? 'is-running' : subTask.phase === 'completed' ? 'is-done' : ''
+        } ${compact ? 'is-compact' : ''}`}
+        aria-label={`${subTask.targetApp} worker card`}
+      >
+        {/* Top Tray Header Strip: ctx-N · APP */}
+        <div className="saas-tray-header ex-worker-tray-head">
+          <span className="saas-kicker saas-metric-num ex-worker-kicker" title={`${subTask.contextId} · ${subTask.targetApp}`}>
+            {subTask.contextId} · {subTask.targetApp.toUpperCase()}
           </span>
         </div>
-      </div>
 
       {/* Crisp Elevated Inner Card */}
       <div className="saas-tray-card ex-worker-card-body">
@@ -138,16 +159,20 @@ export const AgentCard: React.FC<AgentCardProps> = ({
             <div className="ex-worker-host" title={subTask.targetUrl}>
               {shortHost}
             </div>
-            <p className="ex-worker-summary" title={summaryText}>
+            <p
+              className={`ex-worker-summary ${isRunning && !isQueuedStage2 ? 'ex-shimmer-text' : ''}`.trim()}
+              title={summaryText}
+            >
               {summaryText}
             </p>
           </div>
 
-          {/* Monochrome 6x6 Pixel-Matrix Progress Grid */}
+          {/* Monochrome 6x6 Pixel-Matrix Equalizer & Mode Symbols */}
           <PixelMatrix
             seed={subTask.contextId}
             progress={subTask.progress}
             completed={subTask.phase === 'completed'}
+            phase={isQueuedStage2 ? 'waiting_hitl' : subTask.phase}
             label={subTask.targetApp}
           />
         </div>
@@ -161,7 +186,7 @@ export const AgentCard: React.FC<AgentCardProps> = ({
             onClick={() => onWatch(subTask.id)}
           >
             <Video size={13} strokeWidth={1.85} />
-            <span>watch</span>
+            <span>Watch</span>
           </button>
 
           <button
@@ -187,7 +212,15 @@ export const AgentCard: React.FC<AgentCardProps> = ({
                 }}
               >
                 {isRunning ? <Square size={13} /> : <Play size={13} />}
-                <span>Stop / Start</span>
+                <span>
+                  {isRunning
+                    ? 'Pause'
+                    : subTask.phase === 'paused'
+                    ? 'Resume'
+                    : subTask.phase === 'waiting_hitl'
+                    ? 'Cancel'
+                    : 'Retry'}
+                </span>
               </button>
               <button
                 type="button"
@@ -200,18 +233,6 @@ export const AgentCard: React.FC<AgentCardProps> = ({
               >
                 <ListChecks size={13} />
                 <span>Plan of action</span>
-              </button>
-              <button
-                type="button"
-                role="menuitem"
-                className="ex-node-menu-item"
-                onClick={() => {
-                  onInspectSection(subTask.id, 'tokens');
-                  setMenuOpen(false);
-                }}
-              >
-                <Coins size={13} />
-                <span>Tokens used</span>
               </button>
               <button
                 type="button"
@@ -241,7 +262,8 @@ export const AgentCard: React.FC<AgentCardProps> = ({
           )}
         </div>
       </div>
-    </article>
+      </article>
+    </div>
   );
 };
 

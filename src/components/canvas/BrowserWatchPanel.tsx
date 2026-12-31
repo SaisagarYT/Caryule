@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+﻿import React, { useEffect, useRef, useState } from 'react';
 import {
   ArrowLeft,
   ArrowRight,
@@ -8,7 +8,7 @@ import {
   Lock,
   Play,
   RotateCw,
-} from 'lucide-react';
+} from '../common/AppPixelIcon';
 import { isSearchQueryUrl } from '../../services/searchEngine';
 import { useAgentStore } from '../../store/useAgentStore';
 import { PixelMatrix } from '../common/PixelMatrix';
@@ -224,7 +224,7 @@ export const BrowserWatchPanel: React.FC<BrowserWatchPanelProps> = ({
               {displayUrl}
             </span>
             {isRunning && (
-              <span className="ex-watch-live-step" title={subTask.currentAction}>
+              <span className="ex-watch-live-step ex-shimmer-text" title={subTask.currentAction}>
                 {subTask.currentAction}
               </span>
             )}
@@ -237,7 +237,7 @@ export const BrowserWatchPanel: React.FC<BrowserWatchPanelProps> = ({
               onClick={isPaused ? onResumeAgent : onTakeOver}
             >
               {isPaused ? <Play size={12} /> : <Hand size={12} />}
-              <span>{isPaused ? 'Resume Carule' : 'Take over'}</span>
+              <span>{isPaused ? 'Resume Caryule' : 'Take over'}</span>
             </button>
           )}
 
@@ -315,6 +315,7 @@ export const BrowserWatchPanel: React.FC<BrowserWatchPanelProps> = ({
                       seed={subTask.contextId}
                       progress={subTask.progress}
                       completed={subTask.phase === 'completed'}
+                      phase={subTask.phase}
                       label={subTask.targetApp}
                     />
                   </div>
@@ -323,9 +324,7 @@ export const BrowserWatchPanel: React.FC<BrowserWatchPanelProps> = ({
                     <div className="ex-watch-session-steps" aria-label="Captured worker steps">
                       {recentSteps.map((step) => (
                         <div key={step.id} className="ex-watch-step-row">
-                          <span className="ex-watch-step-phase">{step.phase}</span>
-                          <span className="ex-watch-step-action">{step.action}</span>
-                          {step.mmid && <code className="ex-mini-mmid">{step.mmid}</code>}
+                          <span className="ex-watch-step-action">{step.humanCaption || step.action}</span>
                           <span className="ex-watch-step-ms">{step.durationMs}ms</span>
                         </div>
                       ))}
@@ -368,10 +367,10 @@ export const BrowserWatchPanel: React.FC<BrowserWatchPanelProps> = ({
                 <span className="ex-takeover-dot" aria-hidden="true" />
                 <div className="ex-takeover-copy">
                   <span className="ex-takeover-title">
-                    {isPaused ? 'Paused — you have control' : 'Carule is working on this page'}
+                    {isPaused ? 'Paused — you have control' : 'Caryule is working on this page'}
                   </span>
                   {!isPaused && (
-                    <span className="ex-takeover-sub" title={workingStepCaption}>
+                    <span className="ex-takeover-sub ex-shimmer-text" title={workingStepCaption}>
                       {workingStepCaption}
                     </span>
                   )}
@@ -384,7 +383,7 @@ export const BrowserWatchPanel: React.FC<BrowserWatchPanelProps> = ({
                 onClick={isPaused ? onResumeAgent : onTakeOver}
               >
                 {isPaused ? <Play size={12} /> : <Hand size={12} />}
-                <span>{isPaused ? 'Resume Carule' : 'Take over'}</span>
+                <span>{isPaused ? 'Resume Caryule' : 'Take over'}</span>
               </button>
             </div>
           )}

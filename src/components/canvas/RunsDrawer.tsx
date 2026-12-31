@@ -1,6 +1,8 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Pencil, Pin, Plus, RotateCw, Search, Trash2, Undo2, X, Zap } from 'lucide-react';
+import { motion } from 'framer-motion';
+import { Pencil, Pin, Plus, RotateCw, Search, Trash2, Undo2, X } from '../common/AppPixelIcon';
 import type { TaskRun } from '../../types/agent';
+import { ConfirmDialog } from '../modals/ConfirmDialog';
 
 interface RunsDrawerProps {
   runs: TaskRun[];
@@ -81,6 +83,11 @@ export const RunsDrawer: React.FC<RunsDrawerProps> = ({
     snapshot: TaskRun[];
     prevActiveId: string | null;
   } | null>(null);
+  const [confirmDelete, setConfirmDelete] = useState<
+    | { kind: 'single'; run: TaskRun }
+    | { kind: 'clear'; count: number }
+    | null
+  >(null);
 
   const renameInputRef = useRef<HTMLInputElement>(null);
 
@@ -109,18 +116,17 @@ export const RunsDrawer: React.FC<RunsDrawerProps> = ({
 
   const liveRunsCount = useMemo(() => runs.filter(isRunActive).length, [runs]);
   const needsLookCount = useMemo(() => runs.filter(runNeedsLook).length, [runs]);
-  const totalTokensSaved = useMemo(
-    () => runs.reduce((acc, r) => acc + (r.metrics?.tokensSaved || 0), 0),
-    [runs]
-  );
-  const replayedCount = useMemo(
-    () => runs.filter((r) => Boolean(r.metrics?.replayedFromSkill)).length,
-    [runs]
-  );
   const clearableCount = useMemo(
     () => runs.filter((r) => !isRunActive(r) && !r.pinned).length,
     [runs]
   );
+
+  const filterTabs: Array<{ id: RunFilter; label: string; count?: number }> = [
+    { id: 'all', label: 'All' },
+    { id: 'live', label: 'Active', count: liveRunsCount > 0 ? liveRunsCount : undefined },
+    { id: 'attention', label: 'Review', count: needsLookCount > 0 ? needsLookCount : undefined },
+    { id: 'done', label: 'Done' },
+  ];
 
   const filteredRuns = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -176,6 +182,16 @@ export const RunsDrawer: React.FC<RunsDrawerProps> = ({
       prevActiveId: activeRunId,
     });
     onClearFinished();
+  };
+
+  const handleConfirmDelete = () => {
+    if (!confirmDelete) return;
+    if (confirmDelete.kind === 'single') {
+      handleDeleteWithUndo(confirmDelete.run);
+    } else {
+      handleClearWithUndo();
+    }
+    setConfirmDelete(null);
   };
 
   const renderRunRow = (run: TaskRun) => {
@@ -285,9 +301,9 @@ export const RunsDrawer: React.FC<RunsDrawerProps> = ({
               className="ex-run-action-btn is-danger"
               title="Delete run"
               aria-label="Delete run"
-              onClick={() => handleDeleteWithUndo(run)}
+              onClick={() => setConfirmDelete({ kind: 'single', run })}
             >
-              <X size={12} />
+              <Trash2 size={12} />
             </button>
           </div>
         )}
@@ -308,19 +324,20 @@ export const RunsDrawer: React.FC<RunsDrawerProps> = ({
     <aside className="ex-runs-drawer" aria-label="Orchestration runs">
       <div className="ex-runs-drawer-head">
         <button type="button" className="ex-new-run-btn" onClick={onNewRun}>
-          <Plus size={14} strokeWidth={1.9} />
+          <Plus size={14} strokeWidth={2.2} />
           <span>New Run</span>
         </button>
 
         {clearableCount > 0 && (
           <button
             type="button"
-            className="ex-icon-btn ex-clear-history-btn"
-            title="Clear finished history"
-            aria-label="Clear finished history"
-            onClick={handleClearWithUndo}
+            className="ex-clear-history-btn"
+            title={`Clear all ${clearableCount} finished unpinned run${clearableCount === 1 ? '' : 's'}`}
+            aria-label={`Clear all ${clearableCount} finished runs`}
+            onClick={() => setConfirmDelete({ kind: 'clear', count: clearableCount })}
           >
-            <Trash2 size={13} />
+            <Trash2 size={12} />
+            <span>Clear all</span>
           </button>
         )}
 
@@ -335,34 +352,16 @@ export const RunsDrawer: React.FC<RunsDrawerProps> = ({
         </button>
       </div>
 
-      {runs.length > 0 && (
-        <div className="ex-runs-savings-strip" aria-label="Local token savings">
-          <span className="ex-runs-savings-label">
-            <Zap size={12} className="shrink-0" aria-hidden="true" />
-            <span className="saas-metric-num">
-              {totalTokensSaved > 0
-                ? `${totalTokensSaved.toLocaleString()} tokens saved`
-                : 'Local history ready'}
-            </span>
-          </span>
-          {replayedCount > 0 && (
-            <span className="ex-runs-savings-pill saas-metric-num">
-              {replayedCount} skill {replayedCount === 1 ? 'replay' : 'replays'}
-            </span>
-          )}
-        </div>
-      )}
-
       {showFilterChrome && (
         <>
           <div className="ex-runs-search-wrap">
-            <Search size={12} className="ex-runs-search-icon" aria-hidden="true" />
+            <Search size={13} className="ex-runs-search-icon" aria-hidden="true" />
             <input
               type="text"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Filter runs..."
-              aria-label="Filter runs"
+              placeholder="Search runs..."
+              aria-label="Search runs"
               className="ex-runs-search-input"
             />
             {query && (
@@ -378,42 +377,34 @@ export const RunsDrawer: React.FC<RunsDrawerProps> = ({
           </div>
 
           <div
-            className="saas-segmented ex-runs-filter-tabs"
+            className="ex-runs-filter-tabs"
             role="group"
             aria-label="Filter run state"
           >
-            <button
-              type="button"
-              className={`saas-segmented-btn ${filter === 'all' ? 'is-active' : ''}`}
-              aria-pressed={filter === 'all'}
-              onClick={() => setFilter('all')}
-            >
-              All
-            </button>
-            <button
-              type="button"
-              className={`saas-segmented-btn ${filter === 'live' ? 'is-active' : ''}`}
-              aria-pressed={filter === 'live'}
-              onClick={() => setFilter('live')}
-            >
-              Live{liveRunsCount > 0 ? ` (${liveRunsCount})` : ''}
-            </button>
-            <button
-              type="button"
-              className={`saas-segmented-btn ${filter === 'attention' ? 'is-active' : ''}`}
-              aria-pressed={filter === 'attention'}
-              onClick={() => setFilter('attention')}
-            >
-              Needs look{needsLookCount > 0 ? ` (${needsLookCount})` : ''}
-            </button>
-            <button
-              type="button"
-              className={`saas-segmented-btn ${filter === 'done' ? 'is-active' : ''}`}
-              aria-pressed={filter === 'done'}
-              onClick={() => setFilter('done')}
-            >
-              Done
-            </button>
+            {filterTabs.map((tab) => {
+              const isActive = filter === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  className={`ex-runs-filter-btn ${isActive ? 'is-active' : ''}`}
+                  aria-pressed={isActive}
+                  onClick={() => setFilter(tab.id)}
+                >
+                  {isActive && (
+                    <motion.span
+                      layoutId="runs-filter-pill"
+                      className="ex-runs-filter-pill"
+                      transition={{ type: 'spring', stiffness: 460, damping: 36 }}
+                    />
+                  )}
+                  <span className="ex-runs-filter-label">
+                    {tab.label}
+                    {tab.count !== undefined ? ` ${tab.count}` : ''}
+                  </span>
+                </button>
+              );
+            })}
           </div>
         </>
       )}
@@ -452,6 +443,23 @@ export const RunsDrawer: React.FC<RunsDrawerProps> = ({
           ))
         )}
       </div>
+      <ConfirmDialog
+        open={Boolean(confirmDelete)}
+        title={
+          confirmDelete?.kind === 'clear'
+            ? `Clear ${confirmDelete.count} finished run${confirmDelete.count === 1 ? '' : 's'}?`
+            : 'Delete orchestration run?'
+        }
+        message={
+          confirmDelete?.kind === 'clear'
+            ? 'All finished, unpinned runs and their local step logs will be removed.'
+            : `"${(confirmDelete?.kind === 'single' ? confirmDelete.run.customTitle || confirmDelete.run.goal : '').slice(0, 60)}" will be permanently deleted.`
+        }
+        confirmLabel="Delete"
+        danger
+        onCancel={() => setConfirmDelete(null)}
+        onConfirm={handleConfirmDelete}
+      />
     </aside>
   );
 };

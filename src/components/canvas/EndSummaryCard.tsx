@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { BookmarkPlus, Check, Zap } from 'lucide-react';
+import { BookmarkPlus, Check, Download } from '../common/AppPixelIcon';
 import { useAgentStore } from '../../store/useAgentStore';
 import type { TaskRun } from '../../types/agent';
 import { MarkdownView } from '../common/MarkdownView';
@@ -71,7 +71,6 @@ export const EndSummaryCard: React.FC<EndSummaryCardProps> = ({ run }) => {
   }, [run.aggregatedResult, summaryLines]);
 
   const isSkillSaved = Boolean(existingSkill || justSaved);
-  const estimatedReplaySavings = Math.max(850, (run.metrics?.tokenBudgetUsed || 1600) - 220);
 
   return (
     <section className="saas-tray ex-summary-tray" aria-label="End Summary Agent">
@@ -82,15 +81,12 @@ export const EndSummaryCard: React.FC<EndSummaryCardProps> = ({ run }) => {
         <div className="ex-summary-head-right">
           {run.metrics && (
             <span className="saas-kicker saas-metric-num ex-summary-metrics">
-              {run.metrics.replayedFromSkill && run.metrics.tokensSaved > 0
-                ? `${run.metrics.tokensSaved.toLocaleString()} TOKENS SAVED · `
-                : ''}
               {run.metrics.speedupPercent > 0 ? `${run.metrics.speedupPercent}% FASTER · ` : ''}
-              {run.subTasks.length} WORKERS
+              {run.subTasks.length} {run.subTasks.length === 1 ? 'WORKER' : 'WORKERS'}
             </span>
           )}
 
-          {run.aggregatedResult && (
+          {run.aggregatedResult && hasTable && (
             <div className="saas-segmented ex-summary-tabs" role="group" aria-label="Summary view">
               <button
                 type="button"
@@ -100,23 +96,13 @@ export const EndSummaryCard: React.FC<EndSummaryCardProps> = ({ run }) => {
               >
                 Summary
               </button>
-              {hasTable && (
-                <button
-                  type="button"
-                  className={`saas-segmented-btn ${activeTab === 'table' ? 'is-active' : ''}`}
-                  aria-pressed={activeTab === 'table'}
-                  onClick={() => setActiveTab('table')}
-                >
-                  Table
-                </button>
-              )}
               <button
                 type="button"
-                className="saas-segmented-btn"
-                onClick={handleExport}
-                title="Download Markdown & copy to clipboard"
+                className={`saas-segmented-btn ${activeTab === 'table' ? 'is-active' : ''}`}
+                aria-pressed={activeTab === 'table'}
+                onClick={() => setActiveTab('table')}
               >
-                {exported ? 'Exported' : 'Export'}
+                Table
               </button>
             </div>
           )}
@@ -167,38 +153,34 @@ export const EndSummaryCard: React.FC<EndSummaryCardProps> = ({ run }) => {
         {run.aggregatedResult && (
           <div className="ex-summary-skill-footer">
             <div className="ex-summary-skill-meta">
-              <Zap size={12} className="shrink-0" aria-hidden="true" />
-              {run.metrics?.replayedFromSkill && run.metrics.tokensSaved > 0 ? (
-                <span>
-                  Fast Skill Replay ·{' '}
-                  <strong className="saas-metric-num">
-                    {run.metrics.tokensSaved.toLocaleString()} tokens
-                  </strong>{' '}
-                  saved on this run
-                </span>
-              ) : isSkillSaved ? (
-                <span>
-                  Saved in local Skills · next replay saves{' '}
-                  <strong className="saas-metric-num">~{estimatedReplaySavings.toLocaleString()}</strong>{' '}
-                  tokens
-                </span>
-              ) : (
-                <span>
-                  Save this workflow locally to skip ~{estimatedReplaySavings.toLocaleString()}{' '}
-                  planning tokens next time
-                </span>
-              )}
+              <span>
+                {isSkillSaved
+                  ? 'Saved to your + Workflows menu for fast reuse.'
+                  : 'Save this workflow to replay it from your + Workflows menu.'}
+              </span>
             </div>
 
-            <button
-              type="button"
-              className={`ex-skill-save-btn ${isSkillSaved ? 'is-saved' : ''}`}
-              disabled={isSkillSaved}
-              onClick={handleSaveSkill}
-            >
-              {isSkillSaved ? <Check size={13} /> : <BookmarkPlus size={13} />}
-              <span>{isSkillSaved ? 'Saved as Skill' : 'Save as Skill'}</span>
-            </button>
+            <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+              <button
+                type="button"
+                className="ex-ghost-btn"
+                onClick={handleExport}
+                title="Download Markdown & copy to clipboard"
+              >
+                <Download size={12} />
+                <span>{exported ? 'Exported' : 'Export'}</span>
+              </button>
+
+              <button
+                type="button"
+                className={`ex-skill-save-btn ${isSkillSaved ? 'is-saved' : ''}`}
+                disabled={isSkillSaved}
+                onClick={handleSaveSkill}
+              >
+                {isSkillSaved ? <Check size={13} /> : <BookmarkPlus size={13} />}
+                <span>{isSkillSaved ? 'Saved as Skill' : 'Save as Skill'}</span>
+              </button>
+            </div>
           </div>
         )}
       </div>

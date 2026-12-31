@@ -20,6 +20,8 @@ interface FlowEdge {
   active: boolean;
   running: boolean;
   ambient: boolean;
+  bidirectional?: boolean;
+  toSummary?: boolean;
 }
 
 interface OrchestrationFlowLinesProps {
@@ -119,10 +121,9 @@ export const OrchestrationFlowLines: React.FC<OrchestrationFlowLinesProps> = ({
     const stageRect = stage.getBoundingClientRect();
     if (stageRect.width < 10 || stageRect.height < 10) return;
 
-    const orchBox =
-      subTasks.length > 1 && orchestratorRef.current
-        ? measureRelativeBox(orchestratorRef.current, stageRect)
-        : null;
+    const orchBox = orchestratorRef.current
+      ? measureRelativeBox(orchestratorRef.current, stageRect)
+      : null;
     const summaryBox = summaryRef.current
       ? measureRelativeBox(summaryRef.current, stageRect)
       : null;
@@ -267,6 +268,7 @@ export const OrchestrationFlowLines: React.FC<OrchestrationFlowLinesProps> = ({
               active: running || done,
               running,
               ambient: !running && isRunCompleted,
+              bidirectional: true,
             });
           }
         }
@@ -369,11 +371,37 @@ export const OrchestrationFlowLines: React.FC<OrchestrationFlowLinesProps> = ({
       viewBox={`0 0 ${Math.max(1, geometry.width)} ${Math.max(1, geometry.height)}`}
       aria-hidden="true"
     >
+      <defs>
+        <marker
+          id="carule-arrow-end"
+          viewBox="0 0 10 10"
+          refX="8"
+          refY="5"
+          markerWidth="6"
+          markerHeight="6"
+          orient="auto"
+        >
+          <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="currentColor" />
+        </marker>
+        <marker
+          id="carule-arrow-start"
+          viewBox="0 0 10 10"
+          refX="2"
+          refY="5"
+          markerWidth="6"
+          markerHeight="6"
+          orient="auto"
+        >
+          <path d="M 9 1.5 L 1.5 5 L 9 8.5 z" fill="currentColor" />
+        </marker>
+      </defs>
       {geometry.edges.map((edge) => (
         <path
           key={`${edge.key}-track`}
           d={edge.d}
           className={`ex-flow-track ${edge.active ? 'is-active' : ''}`}
+          markerStart={edge.bidirectional ? 'url(#carule-arrow-start)' : undefined}
+          markerEnd="url(#carule-arrow-end)"
         />
       ))}
       {geometry.edges.map((edge) =>

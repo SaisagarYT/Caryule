@@ -1,5 +1,5 @@
 import React from 'react';
-import { ArrowUp, Square } from 'lucide-react';
+import { ArrowUp, Square } from './AppPixelIcon';
 
 interface OrbActionButtonProps {
   mode?: 'send' | 'stop';

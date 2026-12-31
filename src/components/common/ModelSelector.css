@@ -8,15 +8,15 @@
 .ms-trigger-btn {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 5px;
   height: 28px;
   min-width: 0;
   max-width: 100%;
-  padding: 0 10px;
-  border-radius: 999px;
-  border: 1px solid var(--chrome-border);
-  background-color: var(--surface);
-  color: var(--text);
+  padding: 0 8px;
+  border-radius: 8px;
+  border: 1px solid transparent;
+  background-color: transparent;
+  color: var(--text-2);
   font-size: 0.75rem;
   font-weight: 500;
   line-height: 1;
@@ -26,14 +26,22 @@
   transition: background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease;
 }
 
-.ms-trigger-btn:hover {
-  background-color: var(--surface-2);
-  border-color: var(--line-strong);
+.ms-trigger-btn:hover,
+.ms-trigger-btn[aria-expanded='true'] {
+  background-color: var(--control-hover);
+  border-color: var(--chrome-border);
+  color: var(--text);
 }
 
 .ms-trigger-icon {
-  color: var(--text-2);
+  color: var(--text-3);
   flex-shrink: 0;
+  transition: color 0.14s ease;
+}
+
+.ms-trigger-btn:hover .ms-trigger-icon,
+.ms-trigger-btn[aria-expanded='true'] .ms-trigger-icon {
+  color: var(--text-2);
 }
 
 .ms-trigger-label {
@@ -53,23 +61,63 @@
   color: var(--text-2);
 }
 
+@keyframes ms-shimmer {
+  0% {
+    background-position: -200% 0;
+  }
+  100% {
+    background-position: 200% 0;
+  }
+}
+
+.ms-skeleton {
+  display: inline-block;
+  border-radius: 6px;
+  background: linear-gradient(
+    90deg,
+    var(--surface-2) 25%,
+    var(--control-hover) 50%,
+    var(--surface-2) 75%
+  );
+  background-size: 200% 100%;
+  animation: ms-shimmer 1.4s ease-in-out infinite;
+}
+
+.ms-skeleton-pill {
+  width: 88px;
+  height: 12px;
+}
+
+.ms-skeleton-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 6px 4px;
+}
+
+.ms-skeleton-row {
+  width: 100%;
+  height: 28px;
+  border-radius: 7px;
+}
+
 .ms-portal-anchor {
   position: fixed;
   z-index: 10050;
 }
 
 .ms-portal-row {
+  position: relative;
   display: flex;
-  align-items: flex-end;
-  gap: 4px;
+  flex-direction: column;
 }
 
 .ms-card {
   border-radius: 12px;
   border: 1px solid var(--chrome-border);
   background-color: var(--surface);
-  box-shadow: none;
-  padding: 5px;
+  box-shadow: 0 4px 12px -4px rgba(0, 0, 0, 0.16);
+  padding: 4px;
   display: flex;
   flex-direction: column;
   gap: 2px;
@@ -77,8 +125,19 @@
 }
 
 .ms-card-main {
-  max-height: 360px;
+  position: relative;
+  z-index: 2;
+  min-width: 220px;
+  max-height: 320px;
   overflow-y: auto;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.ms-card-main::-webkit-scrollbar {
+  display: none;
+  width: 0;
+  height: 0;
 }
 
 .ms-main-top {
@@ -87,27 +146,69 @@
   gap: 2px;
 }
 
-.ms-card-sub-wrap {
-  flex-shrink: 0;
+.ms-group-block {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
 }
 
-.ms-card-sub {
-  width: 140px;
-  max-height: 300px;
-  overflow-y: auto;
+.ms-level-strip {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 6px 4px 2px;
+  margin-top: 4px;
+  border-top: 1px solid var(--chrome-border);
 }
 
-.ms-head {
+.ms-level-pill {
+  flex: 1;
+  height: 24px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-3);
+  font-size: 0.6875rem;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background-color 0.12s ease, color 0.12s ease, border-color 0.12s ease;
+  white-space: nowrap;
+  padding: 0 6px;
+}
+
+.ms-level-pill:hover {
+  color: var(--text);
+  background-color: var(--surface-2);
+}
+
+.ms-level-pill.is-selected {
+  color: var(--text);
+  background-color: var(--surface-2);
+  border-color: var(--chrome-border);
+  font-weight: 600;
+}
+
+.ms-card-sub::-webkit-scrollbar {
+  display: none;
+  width: 0;
+  height: 0;
+}
+
+.ms-head,
+.ms-sub-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  min-block-size: 26px;
-  padding: 2px 4px 4px 8px;
+  min-block-size: 24px;
+  padding: 3px 6px 4px 9px;
 }
 
-.ms-head-title {
-  font-size: 0.71875rem;
-  font-weight: 500;
+.ms-head-title,
+.ms-sub-title {
+  font-size: 0.625rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
   color: var(--text-3);
 }
 

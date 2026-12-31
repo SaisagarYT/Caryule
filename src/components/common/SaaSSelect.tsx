@@ -1,6 +1,6 @@
-import React from 'react';
+﻿import React from 'react';
 import * as Select from '@radix-ui/react-select';
-import { Check, ChevronDown } from 'lucide-react';
+import { Check, ChevronDown } from './AppPixelIcon';
 
 export interface SaaSSelectOption {
   value: string;
@@ -22,7 +22,7 @@ interface SaaSSelectProps {
   sideOffset?: number;
 }
 
-/** Reusable custom monochrome Radix dropdown replacing native OS <select> controls across Carule. */
+/** Reusable custom monochrome Radix dropdown replacing native OS <select> controls across Caryule. */
 export const SaaSSelect: React.FC<SaaSSelectProps> = ({
   id,
   value,
