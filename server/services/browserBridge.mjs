@@ -1,4 +1,4 @@
-import { FETCH_TIMEOUT_MS } from '../config/settings.mjs';
+﻿import { FETCH_TIMEOUT_MS } from '../config/settings.mjs';
 import { checkUrlPolicy } from '../security/urlPolicy.mjs';
 
 function htmlToCompactMarkdown(html) {
@@ -37,7 +37,7 @@ export async function fetchAndExtractPage(rawUrl, policy = {}) {
   try {
     const res = await fetch(check.normalizedUrl, {
       signal: controller.signal,
-      headers: { 'User-Agent': 'Carule-Agentic-Browser/0.1' },
+      headers: { 'User-Agent': 'Caryule-Agentic-Browser/0.1' },
     });
     const html = await res.text();
     const { title, markdown } = htmlToCompactMarkdown(html);

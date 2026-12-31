@@ -52,14 +52,19 @@ export async function handleTaskRoutes(req, res, url) {
       goal,
       policy: body.securityPolicy || body.policy,
       clientDriven: Boolean(body.clientDriven),
+      reasoningMode: body.reasoningMode,
+      thinking: Boolean(body.thinking),
       activeTabUrl: body.activeTabUrl,
       activeTabMarkdown: body.activeTabMarkdown,
     });
     sendJson(res, 202, {
       runId: run.id,
       status: run.status,
+      runTitle: run.runTitle || '',
+      orchestratorThought: run.orchestratorThought || '',
       streamUrl: `/api/events/${run.id}`,
       subTasks: run.subTasks,
+      run: run.subTasks.length === 0 ? run : undefined,
     });
     return true;
   }

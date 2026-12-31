@@ -10,6 +10,7 @@ import { handleMcpRoute } from './routes/mcp.routes.mjs';
 import { handleRunRoutes } from './routes/runs.routes.mjs';
 import { handleSettingsRoutes } from './routes/settings.routes.mjs';
 import { handleSkillRoutes } from './routes/skills.routes.mjs';
+import { handleSttRoutes } from './routes/stt.routes.mjs';
 import { handleTaskRoutes } from './routes/tasks.routes.mjs';
 import { getRuntimeSettings, initRuntimeConfig } from './services/orchestratorService.mjs';
 
@@ -53,6 +54,7 @@ export function createCaruleServer(port = SERVER_PORT) {
       if (await handleTaskRoutes(req, res, url)) return;
       if (await handleRunRoutes(req, res, url)) return;
       if (await handleSkillRoutes(req, res, url)) return;
+      if (await handleSttRoutes(req, res, url)) return;
       if (await handleMcpRoute(req, res, url)) return;
 
       sendJson(res, 404, { error: 'Not found' });

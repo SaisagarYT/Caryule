@@ -1,4 +1,4 @@
-import fs from 'node:fs';
+﻿import fs from 'node:fs';
 import path from 'node:path';
 import { fetchAndExtractPage } from './services/browserBridge.mjs';
 
@@ -54,7 +54,7 @@ function stats(values) {
   };
 }
 
-console.log(`Carule Multi-Trial Benchmark (Warmup + ${TRIALS} trials across ${BENCHMARK_TASKS.length} live targets)...\n`);
+console.log(`Caryule Multi-Trial Benchmark (Warmup + ${TRIALS} trials across ${BENCHMARK_TASKS.length} live targets)...\n`);
 
 // 1. Warmup pass so cold DNS/TLS handshakes do not skew Trial 1
 await runConcurrent(BENCHMARK_TASKS);
@@ -86,7 +86,7 @@ console.log(`Sequential Mean: ${seqStats.mean} ms (min=${seqStats.min}, max=${se
 console.log(`Concurrent Mean: ${concStats.mean} ms (min=${concStats.min}, max=${concStats.max}, sd=${concStats.stdDev})`);
 console.log(`Mean Speedup (T_seq / T_conc): ${meanSpeedup}x`);
 
-const reportMd = `# Carule Empirical Benchmark Results
+const reportMd = `# Caryule Empirical Benchmark Results
 
 > **Generated:** ${new Date().toISOString()}  
 > **Protocol:** 1 discarded warmup pass + ${TRIALS} alternating Sequential vs. Concurrent trials across ${BENCHMARK_TASKS.length} live endpoints (\`example.com\`, \`iana.org\`, \`httpbin.org\`, \`en.wikipedia.org\`).

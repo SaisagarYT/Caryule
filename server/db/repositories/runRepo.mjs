@@ -1,6 +1,6 @@
-import { getDb, withTransaction } from '../client.mjs';
+﻿import { getDb, withTransaction } from '../client.mjs';
 
-export function createSession({ id, spaceId = 'space-default', title = 'Carule Session' }) {
+export function createSession({ id, spaceId = 'space-default', title = 'Caryule Session' }) {
   const db = getDb();
   const now = new Date().toISOString();
   db.prepare(`

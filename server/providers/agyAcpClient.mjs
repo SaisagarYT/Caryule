@@ -157,10 +157,17 @@ export class AgyAcpClient {
       }
       this.turnText = '';
       const strictSystem = `${systemPrompt}\nIMPORTANT: Never call any tools, never run commands, and never open an external browser. Answer directly in text/JSON only.`;
-      await this.send('session/prompt', {
-        sessionId: this.sessionId,
-        prompt: [{ type: 'text', text: `${strictSystem}\n\n${userPrompt}` }],
-      });
+      try {
+        await this.send('session/prompt', {
+          sessionId: this.sessionId,
+          prompt: [{ type: 'text', text: `${strictSystem}\n\n${userPrompt}` }],
+        });
+      } catch (err) {
+        if (err instanceof Error && /timeout/i.test(err.message)) {
+          this.close();
+        }
+        throw err;
+      }
       return this.turnText.trim() || null;
     });
     this.queue = task.catch(() => null);

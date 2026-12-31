@@ -1,4 +1,4 @@
-import { appendTaskStep } from '../db/repositories/runRepo.mjs';
+﻿import { appendTaskStep } from '../db/repositories/runRepo.mjs';
 import { generateText } from '../providers/llmProvider.mjs';
 import { checkUrlPolicy } from '../security/urlPolicy.mjs';
 import { fetchAndExtractPage, grepMarkdown } from './browserBridge.mjs';
@@ -58,7 +58,7 @@ export async function runIsolatedWorker(run, subTask, policy, runtimeConfig) {
           apiKey: runtimeConfig.apiKey,
           model: runtimeConfig.model,
           systemPrompt:
-            'You are the Carule Planner Agent. Return one short sentence describing what to verify on this URL.',
+            'You are the Caryule Planner Agent. Return one short sentence describing what to verify on this URL.',
           userPrompt: `Subtask: ${subTask.title}\nURL: ${subTask.targetUrl}`,
         }).catch(() => null)) || `Navigate to ${subTask.targetUrl}, extract Markdown, and verify goal relevance.`;
   appendTaskStep({
@@ -143,7 +143,7 @@ export async function runIsolatedWorker(run, subTask, policy, runtimeConfig) {
     provider: runtimeConfig.provider,
     apiKey: runtimeConfig.apiKey,
     model: runtimeConfig.model,
-    systemPrompt: 'You are the Carule Critique Agent. Summarize the extracted page in 2 concise sentences.',
+    systemPrompt: 'You are the Caryule Critique Agent. Summarize the extracted page in 2 concise sentences.',
     userPrompt: `Goal: ${subTask.title}\nPlan: ${planNote}\nTitle: ${pageData.title}\nContent:\n${pageData.markdown.slice(0, 2500)}`,
   }).catch(() => null);
 

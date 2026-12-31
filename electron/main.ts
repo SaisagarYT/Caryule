@@ -1,4 +1,4 @@
-import electron from 'electron';
+﻿import electron from 'electron';
 import type { BrowserWindow as BrowserWindowType, BrowserView as BrowserViewType } from 'electron';
 import { spawn, type ChildProcess } from 'node:child_process';
 import path from 'path';
@@ -247,7 +247,7 @@ function createWindow() {
     minWidth: 900,
     minHeight: 600,
     backgroundColor: '#18181b',
-    title: 'Carule',
+    title: 'Caryule',
     titleBarStyle: 'hidden',
     webPreferences: {
       preload: path.join(__dirname, 'preload.cjs'),

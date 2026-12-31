@@ -1,4 +1,4 @@
-import crypto from 'node:crypto';
+﻿import crypto from 'node:crypto';
 import { ENV_DEFAULTS } from '../config/settings.mjs';
 import { appendTaskStep, saveRun } from '../db/repositories/runRepo.mjs';
 import {
@@ -163,7 +163,7 @@ function resolveSiteUrl(chunk, fullGoal = '') {
   if (lower.includes('github')) return 'https://github.com';
   if (lower.includes('wikipedia')) return 'https://en.wikipedia.org';
   if (lower.includes('hacker news') || /\bhn\b/.test(lower)) return 'https://news.ycombinator.com';
-  return `https://html.duckduckgo.com/html/?q=${encodeURIComponent(chunk)}`;
+  return `https://www.google.com/search?q=${encodeURIComponent(chunk)}`;
 }
 
 function buildBudgetRanges(goal) {
@@ -244,10 +244,10 @@ function decomposeDeterministic(goal) {
 }
 
 const CARULE_GROUNDED_IDENTITY =
-  'Carule Capabilities (facts only, never invent features): ' +
+  'Caryule Capabilities (facts only, never invent features): ' +
   '(1) Single-Browser Tab Assistant: reads active tab DOM/Markdown and executes real mouse/keyboard/scroll actions via CDP. ' +
   '(2) Multi-Agent Orchestrator: decomposes goals into Parallel (independent stage-1) or Coordinated (stage-1 -> stage-2 handoff) isolated BrowserView workers. ' +
-  '(3) Live Watch & Take Over: zero-reload full-screen BrowserView inspection where users can pause, Take over manually, and Resume Carule. ' +
+  '(3) Live Watch & Take Over: zero-reload full-screen BrowserView inspection where users can pause, Take over manually, and Resume Caryule. ' +
   '(4) Local-First Security & Persistence: OS safeStorage Credential Vault (never sent to LLMs), SSRF/loopback policy, HITL Guardrail approvals, SQLite history (carule.db), and Save as Skill fast-replay. ' +
   '(5) Multi-Provider: supports Antigravity CLI, Claude Code CLI, Codex CLI, OpenRouter, Anthropic, and OpenAI.';
 
@@ -260,19 +260,31 @@ async function decomposeWithLLM(goal) {
     model: cfg.model,
     systemPrompt:
       `${CARULE_GROUNDED_IDENTITY}\n\n` +
-      'You are Carule Orchestrator Planner. Analyze the user goal semantically and return ONLY JSON: ' +
-      '{ "directReply"?: string, "subtasks": [{ "title": string, "targetUrl": string, "stage": number, "sensitiveAction": boolean }] }. ' +
-      'Rules: (1) If the user is asking about Carule, its capabilities, or a purely conversational/general question that does NOT require browsing a website, return { "directReply": "<helpful Markdown answer>", "subtasks": [] }. ' +
-      '(2) If the user wants one action on one site (e.g. "login to github" -> "https://github.com/login"), return 1 subtask. ' +
-      '(3) If multiple independent sites/searches/brackets are needed simultaneously, return multiple stage: 1 subtasks. ' +
-      '(4) If a later step depends on earlier findings (e.g. research then write to Docs/Sheets/Notion/email), put read tasks in stage: 1 and write/export in stage: 2.',
+      'You are Caryule Orchestrator Planner (the supervisory brain). Analyze the user goal semantically and return ONLY JSON: ' +
+      '{ "runTitle": string, "directReply"?: string, "planSummary": string, "subtasks": [{ "title": string, "targetUrl": string, "stage": number, "sensitiveAction": boolean }] }. ' +
+      'Rules: (1) Always include "runTitle" as a crisp 3-6 word title-case summary like ChatGPT/Claude (e.g. "Sony WH-1000XM5 Price Comparison", "Phone Budget Sheets Pipeline"). ' +
+      '(2) Always include "planSummary" as a concise 1-sentence summary of your orchestration plan (how many workers, which sites, and whether stages depend on each other). ' +
+      '(3) If the user is asking about Caryule, its capabilities, or a purely conversational/general question that does NOT require browsing a website, return { "runTitle": "...", "directReply": "<helpful Markdown answer>", "planSummary": "Answering directly without launching browser workers.", "subtasks": [] }. ' +
+      '(4) If the user wants one action on one site (e.g. "login to github" -> "https://github.com/login"), return 1 subtask. ' +
+      '(5) If multiple independent sites/searches/brackets are needed simultaneously, return multiple stage: 1 subtasks. ' +
+      '(6) If a later step depends on earlier findings (e.g. research then write to Docs/Sheets/Notion/email), put read tasks in stage: 1 and write/export in stage: 2.',
     userPrompt: goal,
   });
   if (parsed && typeof parsed.directReply === 'string' && parsed.directReply.trim() && (!Array.isArray(parsed.subtasks) || parsed.subtasks.length === 0)) {
-    return { directReply: parsed.directReply.trim(), subtasks: [] };
+    return {
+      runTitle: typeof parsed.runTitle === 'string' ? parsed.runTitle.trim() : '',
+      directReply: parsed.directReply.trim(),
+      planSummary: String(parsed.planSummary || 'Direct response without browser workers.').trim(),
+      subtasks: [],
+    };
   }
   return Array.isArray(parsed?.subtasks) && parsed.subtasks.length > 0
-    ? { directReply: '', subtasks: parsed.subtasks }
+    ? {
+        runTitle: typeof parsed.runTitle === 'string' ? parsed.runTitle.trim() : '',
+        directReply: '',
+        planSummary: typeof parsed.planSummary === 'string' ? parsed.planSummary.trim() : '',
+        subtasks: parsed.subtasks,
+      }
     : null;
 }
 
@@ -309,8 +321,8 @@ export async function planNextBrowserAction({
     apiKey: cfg.apiKey,
     model: cfg.model,
     systemPrompt:
-      'You control Carule internal BrowserView using full human mouse/keyboard/navigation actions. Given the goal, action history, memory scratchpad, [ref=eN] accessibility snapshot, and visible page markdown, return ONLY JSON: { "action": "navigate"|"click"|"dblclick"|"rightClick"|"middleClick"|"longPress"|"clickAt"|"hover"|"drag"|"type"|"press"|"hotkey"|"paste"|"scroll"|"select"|"goBack"|"goForward"|"reload"|"upload"|"media"|"saveMemory"|"done", "url"?: string, "ref"?: string, "toRef"?: string, "x"?: number, "y"?: number, "toX"?: number, "toY"?: number, "text"?: string, "key"?: string, "keys"?: string[], "files"?: string[], "holdMs"?: number, "mediaAction"?: "play"|"pause"|"mute"|"unmute"|"seek", "seekSeconds"?: number, "direction"?: "up"|"down"|"left"|"right", "memoryItem"?: string, "reply"?: string }. Rules: (1) To search on a page, use "type" on the searchbox ref (Carule auto-submits Enter). (2) Use "scroll" ("down"/"up"/"left"/"right") to reveal more items, and use "saveMemory" with "memoryItem" to store collected rows/facts across steps. (3) Use "paste" with tab-separated rows ("text") for Google Sheets or spreadsheet grids, or "hotkey" e.g. ["Control","v"]. (4) Once enough evidence is collected in Page Markdown or Memory Scratchpad, return "done" with "reply" formatted in clean, well-spaced Markdown—dynamically choose the best structure (table for comparisons/rankings/schedules, ### headings + bullet specs for product reviews, or concise bullets).',
-    userPrompt: `Goal: ${goal}\nStep: ${stepNum}/${totalSteps}${hints.length ? `\nHints: ${hints.join(' ')}` : ''}\nURL: ${url}\nTitle: ${title}\nHistory (${recentHistory.length}/${history.length}): ${recentHistory.join(' -> ') || 'none'}\nMemory Scratchpad (${recentMemory.length}/${memory.length}):\n${recentMemory.join('\n') || 'empty'}\n\nSnapshot:\n${(snapshotTree || '').slice(0, 14000)}\n\nPage Markdown:\n${(pageMarkdown || '').slice(0, 8000)}`,
+      'You control Caryule internal BrowserView using full human mouse/keyboard/navigation actions. Given the goal, action history, memory scratchpad, [ref=eN] accessibility snapshot, and visible page markdown, return ONLY JSON: { "action": "navigate"|"click"|"dblclick"|"rightClick"|"middleClick"|"longPress"|"clickAt"|"dblclickAt"|"hover"|"drag"|"type"|"press"|"hotkey"|"paste"|"scroll"|"select"|"goBack"|"goForward"|"reload"|"upload"|"media"|"saveMemory"|"done", "url"?: string, "ref"?: string, "toRef"?: string, "x"?: number, "y"?: number, "toX"?: number, "toY"?: number, "text"?: string, "key"?: string, "keys"?: string[], "files"?: string[], "holdMs"?: number, "mediaAction"?: "play"|"pause"|"mute"|"unmute"|"seek", "seekSeconds"?: number, "direction"?: "up"|"down"|"left"|"right", "memoryItem"?: string, "reply"?: string }. Rules: (1) To search on a page, use "type" on the searchbox ref (Caryule auto-submits Enter). (2) Use "scroll" ("down"/"up"/"left"/"right") to reveal more items, and use "saveMemory" with "memoryItem" to store collected rows/facts across steps. (3) Use "paste" with tab-separated rows ("text") for Google Sheets or spreadsheet grids, or "hotkey" e.g. ["Control","v"]. (4) For canvas/SVG editors like Google Slides or Docs: use "dblclickAt" with the [at x=..., y=...] coordinates from canvasEditorTargets (or press "Escape" then "Tab" then "Enter" to focus a shape), then "hotkey" ["Control","a"], then "paste" to replace placeholder text. (5) Once enough evidence or edits are completed, return "done" with "reply" formatted in clean, well-spaced Markdown.',
+    userPrompt: `Goal: ${goal}\nStep: ${stepNum}/${totalSteps}${hints.length ? `\nHints: ${hints.join(' ')}` : ''}\nURL: ${url}\nTitle: ${title}\nHistory (${recentHistory.length}/${history.length}): ${recentHistory.join(' -> ') || 'none'}\nMemory Scratchpad (${recentMemory.length}/${memory.length}):\n${recentMemory.join('\n') || 'empty'}\n\nSnapshot:\n${(snapshotTree || '').slice(0, 6500)}\n\nPage Markdown:\n${(pageMarkdown || '').slice(0, 5000)}`,
   }).catch((err) => {
     planError = err instanceof Error ? err.message : String(err || '');
     return null;
@@ -337,7 +349,7 @@ export async function synthesizeBrowserResult({
     apiKey: cfg.apiKey,
     model: cfg.model,
     systemPrompt:
-      'You are Carule Result Synthesis Agent. Using the user goal, collected Memory Scratchpad items, visible Page Markdown, and action context, produce the final answer in clean, well-structured Markdown. Dynamically choose the clearest layout for the task (e.g., Markdown table for schedules/lists/comparisons, ### headings + concise bullets for findings or reviews, direct answer + evidence bullets for checks). Never output raw UI click/DOM selector logs (such as "click [e3] (+1 added)") unless reporting an actual error.',
+      'You are Caryule Result Synthesis Agent. Using the user goal, collected Memory Scratchpad items, visible Page Markdown, and action context, produce the final answer in clean, well-structured Markdown. Dynamically choose the clearest layout for the task (e.g., Markdown table for schedules/lists/comparisons, ### headings + concise bullets for findings or reviews, direct answer + evidence bullets for checks). Never output raw UI click/DOM selector logs (such as "click [e3] (+1 added)") unless reporting an actual error.',
     userPrompt: `Goal: ${goal}\nFinal URL: ${url}\nPage Title: ${title}\nCollected Memory Items (${memory.length}):\n${memory.map((item, idx) => `${idx + 1}. ${item}`).join('\n') || 'none'}\n\nAction Context:\n${history.slice(-10).join('\n') || 'none'}\n\nVisible Page Content:\n${String(pageMarkdown || '').slice(0, 14000)}`,
   }).catch(() => null);
 
@@ -397,9 +409,9 @@ export async function reportSubTaskProgress({
   emitSseEvent(runId, 'subtask_update', { runId, subTask: { ...subTask } });
 
   const terminal = new Set(['completed', 'failed', 'cancelled']);
-  if (run.subTasks.every((s) => terminal.has(s.phase)) && run.status === 'running') {
+  if (run.subTasks.every((s) => terminal.has(s.phase)) && run.status === 'running' && !run._finalizing) {
+    run._finalizing = true;
     const completed = run.subTasks.filter((s) => s.phase === 'completed');
-    run.status = completed.length === run.subTasks.length ? 'completed' : 'partial';
 
     const cfg = getConfig();
     const normalizeSummary = (txt) =>
@@ -412,18 +424,24 @@ export async function reportSubTaskProgress({
     const joined = completed
       .map((s) => `### ${s.title} (${s.targetUrl})\n${normalizeSummary(s.summary)}`)
       .join('\n\n');
+    const hasUsefulOutput = completed.some((s) => s.summary && !/\*\*Provider Error/i.test(s.summary));
     const synthesized =
-      completed.length > 1
-        ? await generateText({
-            provider: cfg.provider,
-            apiKey: cfg.apiKey,
-            model: cfg.model,
-            systemPrompt:
-              'You are Carule End Summary Agent. Dynamically choose the cleanest, most readable Markdown format for the user goal and worker outputs: use ### section headings + valid multi-line Markdown tables for product/price/spec comparisons (always put every table row on its own line starting with |), use numbered steps for sequential actions/workflows, and use concise bullet takeaways + final sheet/action confirmation at the top or bottom. Never output raw single-line pipe dumps or a wall of text.',
-            userPrompt: `Goal: ${run.goal}\n\nWorker Results:\n${joined.slice(0, 24000)}`,
-          }).catch(() => null)
+      completed.length > 1 && hasUsefulOutput
+        ? await Promise.race([
+            generateText({
+              provider: cfg.provider,
+              apiKey: cfg.apiKey,
+              baseUrl: cfg.baseUrl,
+              model: cfg.model,
+              systemPrompt:
+                'You are Caryule End Summary Agent. Dynamically choose the cleanest, most readable Markdown format for the user goal and worker outputs: use ### section headings + valid multi-line Markdown tables for product/price/spec comparisons (always put every table row on its own line starting with |), use numbered steps for sequential actions/workflows, and use concise bullet takeaways + final sheet/action confirmation at the top or bottom. Never output raw single-line pipe dumps or a wall of text.',
+              userPrompt: `Goal: ${run.goal}\n\nWorker Results:\n${joined.slice(0, 18000)}`,
+            }).catch(() => null),
+            new Promise((resolve) => setTimeout(() => resolve(null), 20_000)),
+          ])
         : null;
 
+    run.status = completed.length === run.subTasks.length ? 'completed' : 'partial';
     run.aggregatedSummary = normalizeSummary(
       synthesized ||
         (completed.length === 1 && completed[0].summary
@@ -444,15 +462,18 @@ export async function startOrchestration({
   goal,
   policy = {},
   clientDriven = false,
+  reasoningMode = 'auto',
+  thinking = false,
   activeTabUrl = '',
   activeTabMarkdown = '',
 }) {
   const cfg = getConfig();
   const runId = clientRunId || `run-${crypto.randomUUID().slice(0, 8)}`;
-  const matchedSkill = findMatchingSkill(goal);
+  const isChatOnly = reasoningMode === 'ask' || reasoningMode === 'think';
+  const matchedSkill = isChatOnly ? null : findMatchingSkill(goal);
 
-  // Mode 1: Direct Q&A / active-tab assistant path (never hijack client-driven Multi-Agent tasks)
-  if (!clientDriven && !matchedSkill && isConversationalQa(goal)) {
+  // Mode 1: Direct Q&A / active-tab assistant path (strictly enforced for Ask & Think modes)
+  if (isChatOnly || (!clientDriven && !matchedSkill && isConversationalQa(goal))) {
     const run = {
       id: runId,
       sessionId,
@@ -476,24 +497,37 @@ export async function startOrchestration({
         ? `\n\nActive Browser Tab URL: ${activeTabUrl}`
         : '';
       let llmError = '';
+      const rawJson = await generateJson({
+        provider: cfg.provider,
+        apiKey: cfg.apiKey,
+        baseUrl: cfg.baseUrl,
+        model: cfg.model,
+        systemPrompt:
+          `${CARULE_GROUNDED_IDENTITY}\n\n` +
+          (thinking
+            ? 'Think mode is ON: analyze the problem carefully step by step, weigh edge cases or tradeoffs, and deliver a thorough, well-structured answer without performing browser actions. '
+            : '') +
+          'You are Caryule, a helpful AI browser assistant. Return ONLY JSON: ' +
+          '{ "runTitle": string, "reply": string }. ' +
+          'Rules: (1) "runTitle" must be a crisp 3-6 word ChatGPT/Claude-style title summarizing the topic (never just copy the raw prompt). ' +
+          '(2) "reply" must use the cleanest Markdown structure for the request (table for comparisons, ### headings + bullets for lists, or short clear text).',
+        userPrompt: `${goal}${contextBlock}`,
+      }).catch((err) => {
+        llmError = err instanceof Error ? err.message : String(err || '');
+        return null;
+      });
+
+      if (rawJson?.runTitle) {
+        run.runTitle = String(rawJson.runTitle).trim();
+      }
       const answer =
-        (await generateText({
-          provider: cfg.provider,
-          apiKey: cfg.apiKey,
-          model: cfg.model,
-          systemPrompt:
-            `${CARULE_GROUNDED_IDENTITY}\n\n` +
-            'You are Carule, a helpful AI browser assistant. Dynamically pick the cleanest Markdown structure for the request (Markdown table for comparisons/rankings, ### headings + bullets for product/feature lists, numbered steps for guides, or short paragraphs for quick answers). Never output an unformatted wall of text.',
-          userPrompt: `${goal}${contextBlock}`,
-        }).catch((err) => {
-          llmError = err instanceof Error ? err.message : String(err || '');
-          return null;
-        })) ||
+        (rawJson?.reply ? String(rawJson.reply).trim() : null) ||
         (llmError
           ? `**Provider Error (${cfg.provider}):** ${llmError}`
-          : 'I am Carule, your multi-agent browser assistant. Configure an AI provider in Settings or give me specific URLs to inspect concurrently.');
+          : 'I am Caryule, your multi-agent browser assistant. Configure an AI provider in Settings or give me specific URLs to inspect concurrently.');
 
       run.status = 'completed';
+      run.orchestratorThought = 'Answered directly without spawning browser workers.';
       run.aggregatedSummary = answer;
       saveRun(run);
       emitSseEvent(runId, 'run_completed', { run });
@@ -510,6 +544,8 @@ export async function startOrchestration({
       sessionId,
       spaceId,
       goal,
+      runTitle: llmPlan.runTitle || '',
+      orchestratorThought: llmPlan.planSummary || 'Answered directly without browser workers.',
       status: 'completed',
       replayedFromSkill: null,
       createdAt: new Date().toISOString(),
@@ -540,12 +576,34 @@ export async function startOrchestration({
     steps: [],
   }));
 
+  const stages = Array.from(new Set(subTasks.map((s) => s.stage))).sort((a, b) => a - b);
+  const hostLabels = Array.from(
+    new Set(
+      subTasks.map((s) => {
+        try {
+          return new URL(s.targetUrl).hostname.replace(/^www\./, '');
+        } catch {
+          return s.targetUrl;
+        }
+      })
+    )
+  ).join(', ');
+  const fallbackThought = matchedSkill
+    ? `Replaying saved skill "${matchedSkill.name}" across ${subTasks.length} isolated worker(s).`
+    : stages.length > 1
+      ? `Coordinating ${stages.length} stages (${hostLabels}) with Stage 1 -> Stage 2 data handoff.`
+      : subTasks.length > 1
+        ? `Dispatching ${subTasks.length} parallel workers across ${hostLabels} and merging findings.`
+        : `Executing isolated single-worker task on ${hostLabels}.`;
+
   const run = {
     id: runId,
     sessionId,
     spaceId,
     goal,
+    runTitle: llmPlan?.runTitle || '',
     status: 'running',
+    orchestratorThought: llmPlan?.planSummary || fallbackThought,
     replayedFromSkill: matchedSkill?.name || null,
     createdAt: new Date().toISOString(),
     subTasks,

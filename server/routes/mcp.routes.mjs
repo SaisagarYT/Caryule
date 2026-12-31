@@ -1,4 +1,4 @@
-import { listRecentRuns } from '../db/repositories/runRepo.mjs';
+﻿import { listRecentRuns } from '../db/repositories/runRepo.mjs';
 import { readJsonBody, sendJson } from '../middleware/http.mjs';
 import { fetchAndExtractPage, grepMarkdown } from '../services/browserBridge.mjs';
 import { startOrchestration } from '../services/orchestratorService.mjs';
@@ -36,7 +36,7 @@ export async function handleMcpRoute(req, res, url) {
         tools: [
           {
             name: 'carule_execute_goal',
-            description: 'Decompose a compound web goal into parallel isolated Carule subtasks and run them.',
+            description: 'Decompose a compound web goal into parallel isolated Caryule subtasks and run them.',
             inputSchema: { type: 'object', properties: { goal: { type: 'string' } }, required: ['goal'] },
           },
           {
@@ -55,7 +55,7 @@ export async function handleMcpRoute(req, res, url) {
           },
           {
             name: 'carule_list_runs',
-            description: 'List recent Carule orchestration runs from SQLite.',
+            description: 'List recent Caryule orchestration runs from SQLite.',
             inputSchema: { type: 'object', properties: {} },
           },
         ],

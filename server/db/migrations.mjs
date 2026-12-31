@@ -1,4 +1,4 @@
-import { getDb, withTransaction } from './client.mjs';
+﻿import { getDb, withTransaction } from './client.mjs';
 
 const MIGRATIONS = [
   {
@@ -9,7 +9,7 @@ const MIGRATIONS = [
         CREATE TABLE IF NOT EXISTS sessions (
           id TEXT PRIMARY KEY,
           space_id TEXT NOT NULL DEFAULT 'space-default',
-          title TEXT NOT NULL DEFAULT 'Carule Session',
+          title TEXT NOT NULL DEFAULT 'Caryule Session',
           created_at TEXT NOT NULL
         );
 

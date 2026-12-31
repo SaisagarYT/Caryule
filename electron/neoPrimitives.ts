@@ -38,6 +38,7 @@ export interface ActInput {
     | 'middleClick'
     | 'longPress'
     | 'clickAt'
+    | 'dblclickAt'
     | 'hover'
     | 'drag'
     | 'type'
@@ -386,6 +387,44 @@ export async function takeSnapshot(wc: WebContents): Promise<SnapshotResult> {
     }
   }
 
+  if (
+    /docs\.google\.com\/(presentation|document)|figma\.com|canva\.com/i.test(wc.getURL())
+  ) {
+    try {
+      const canvasTargets = (await wc.executeJavaScript(`
+        (() => {
+          const out = [];
+          const seen = new Set();
+          const candidates = document.querySelectorAll(
+            '.sketchy-text-content-wrapper, .punch-viewer-svgpage g[id], [role="textbox"], [aria-roledescription="slide"] [aria-label]'
+          );
+          for (const el of candidates) {
+            const rect = el.getBoundingClientRect();
+            if (rect.width < 12 || rect.height < 8 || rect.bottom < 0 || rect.top > window.innerHeight) continue;
+            const raw = (el.getAttribute('aria-label') || el.textContent || '').replace(/\\s+/g, ' ').trim();
+            if (!raw || raw.length > 140) continue;
+            const x = Math.round(rect.left + rect.width / 2);
+            const y = Math.round(rect.top + rect.height / 2);
+            const key = x + ':' + y;
+            if (seen.has(key)) continue;
+            seen.add(key);
+            out.push({ text: raw.slice(0, 80), x, y });
+            if (out.length >= 25) break;
+          }
+          return out;
+        })()
+      `)) as Array<{ text: string; x: number; y: number }>;
+      if (Array.isArray(canvasTargets) && canvasTargets.length > 0) {
+        lines.push('- canvasEditorTargets');
+        for (const t of canvasTargets) {
+          lines.push(`  - canvasText "${t.text}" [at x=${t.x}, y=${t.y}]`);
+        }
+      }
+    } catch {
+      // ignore cross-origin or restricted canvas inspection
+    }
+  }
+
   refStore.set(wc.id, refs);
   lastSnapshotLines.set(wc.id, lines);
 
@@ -436,6 +475,39 @@ function getRefTarget(wc: WebContents, ref?: string): SnapshotRef {
   return target;
 }
 
+async function showCaruleCursor(wc: WebContents, x: number, y: number, clicking = false): Promise<void> {
+  try {
+    await wc.executeJavaScript(`
+      (() => {
+        let wrap = document.getElementById('__carule_ai_cursor__');
+        if (!wrap) {
+          wrap = document.createElement('div');
+          wrap.id = '__carule_ai_cursor__';
+          wrap.style.cssText = 'position:fixed;left:0;top:0;z-index:2147483647;pointer-events:none;transition:transform 140ms cubic-bezier(0.22,1,0.36,1),opacity 200ms ease;will-change:transform;';
+          wrap.innerHTML = '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" style="filter:drop-shadow(0 2px 6px rgba(0,0,0,0.45));display:block;"><path d="M4.5 3.5L19.5 11.2L12.6 13.4L9.8 20.2L4.5 3.5Z" fill="#18181b" stroke="#fafafa" stroke-width="1.6" stroke-linejoin="round"/></svg><div id="__carule_ai_ripple__" style="position:absolute;left:-8px;top:-8px;width:22px;height:22px;border-radius:999px;border:1.5px solid #27272a;background:rgba(24,24,27,0.14);opacity:0;transform:scale(0.5);transition:transform 260ms ease,opacity 260ms ease;"></div>';
+          (document.body || document.documentElement).appendChild(wrap);
+        }
+        wrap.style.opacity = '1';
+        wrap.style.transform = 'translate3d(' + ${Math.round(x)} + 'px,' + ${Math.round(y)} + 'px,0)';
+        if (${clicking ? 'true' : 'false'}) {
+          const r = document.getElementById('__carule_ai_ripple__');
+          if (r) {
+            r.style.transition = 'none';
+            r.style.opacity = '0.95';
+            r.style.transform = 'scale(0.55)';
+            void r.offsetWidth;
+            r.style.transition = 'transform 280ms ease-out, opacity 280ms ease-out';
+            r.style.opacity = '0';
+            r.style.transform = 'scale(1.65)';
+          }
+        }
+      })()
+    `).catch(() => {});
+  } catch {
+    // ignore if page is navigating
+  }
+}
+
 async function dispatchRealMouseClick(
   wc: WebContents,
   x: number,
@@ -444,8 +516,10 @@ async function dispatchRealMouseClick(
 ): Promise<void> {
   const button = options.button ?? 'left';
   const clickCount = options.clickCount ?? 1;
+  await showCaruleCursor(wc, x, y, false);
   await wc.debugger.sendCommand('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y, button: 'none' });
-  await new Promise((r) => setTimeout(r, 35));
+  await new Promise((r) => setTimeout(r, 90));
+  await showCaruleCursor(wc, x, y, true);
 
   for (let i = 1; i <= clickCount; i++) {
     await wc.debugger.sendCommand('Input.dispatchMouseEvent', {
@@ -670,6 +744,11 @@ export async function actOnPage(wc: WebContents, input: ActInput): Promise<ActRe
         return { ok: false, error: 'clickAt requires numeric x and y coordinates.', settledMs: 0, diffMode };
       }
       await dispatchRealMouseClick(wc, input.x, input.y);
+    } else if (input.kind === 'dblclickAt') {
+      if (typeof input.x !== 'number' || typeof input.y !== 'number') {
+        return { ok: false, error: 'dblclickAt requires numeric x and y coordinates.', settledMs: 0, diffMode };
+      }
+      await dispatchRealMouseClick(wc, input.x, input.y, { clickCount: 2 });
     } else if (input.kind === 'drag') {
       const from =
         input.ref
