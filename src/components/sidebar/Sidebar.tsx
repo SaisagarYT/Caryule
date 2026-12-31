@@ -1,12 +1,41 @@
 ﻿import React, { useEffect } from 'react';
 import { motion } from 'framer-motion';
-import { Globe, Columns2, CircleUser, Sun, Moon } from 'lucide-react';
+import { Globe, CircleUser, Sun, Moon } from 'lucide-react';
 import { useBrowserStore } from '../../store/useBrowserStore';
 import { useAgentStore } from '../../store/useAgentStore';
 import { CaruleMark } from '../common/CaruleMark';
 import { SaaSTooltip } from '../common/SaaSTooltip';
 import type { SidebarProps, ActivePage } from '../../types';
 import './Sidebar.css';
+
+/**
+ * Tree-like orchestration hub icon for Multi-Agent Multitasking.
+ * Shows a central coordinator node branching into 3 parallel worker nodes
+ * (all crisp line strokes, pulsing subtly on hover/active).
+ */
+const NavOrchestratorIcon: React.FC<{ active?: boolean }> = ({ active = false }) => (
+  <svg
+    width="19"
+    height="19"
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="1.35"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    className={`nav-orch-svg ${active ? 'is-active' : ''}`}
+    aria-hidden="true"
+  >
+    <path d="M12 7.2V11" className="nav-orch-link" />
+    <path d="M12 11L6.5 16.5" className="nav-orch-link nav-orch-l1" />
+    <path d="M12 11V16.8" className="nav-orch-link nav-orch-l2" />
+    <path d="M12 11L17.5 16.5" className="nav-orch-link nav-orch-l3" />
+    <circle cx="12" cy="5" r="2.1" className="nav-orch-node nav-orch-hub" />
+    <circle cx="5.5" cy="18.2" r="2" className="nav-orch-node nav-orch-w1" />
+    <circle cx="12" cy="18.8" r="2" className="nav-orch-node nav-orch-w2" />
+    <circle cx="18.5" cy="18.2" r="2" className="nav-orch-node nav-orch-w3" />
+  </svg>
+);
 
 const springTransition = {
   type: 'spring' as const,
@@ -55,14 +84,14 @@ export const Sidebar: React.FC<SidebarProps> = ({ className = '' }) => {
       id: 'single-browser',
       label: 'Single Browser Agentic Page',
       shortcut: 'Ctrl+1',
-      icon: <Globe size={19} strokeWidth={1.7} />,
+      icon: <Globe size={19} strokeWidth={1.35} />,
     },
     {
       id: 'multi-browser',
       label: 'Browser Multitasking Agentic Page',
       shortcut: 'Ctrl+2',
       badge: liveMultiCount,
-      icon: <Columns2 size={18} strokeWidth={1.7} />,
+      icon: <NavOrchestratorIcon active={activePage === 'multi-browser'} />,
     },
   ];
 
@@ -148,9 +177,9 @@ export const Sidebar: React.FC<SidebarProps> = ({ className = '' }) => {
           >
             <span className="sidebar-icon-wrapper">
               {theme === 'dark' ? (
-                <Sun size={18} strokeWidth={1.7} />
+                <Sun size={18} strokeWidth={1.35} />
               ) : (
-                <Moon size={18} strokeWidth={1.7} />
+                <Moon size={18} strokeWidth={1.35} />
               )}
             </span>
           </button>
@@ -159,7 +188,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ className = '' }) => {
         {renderNavButton(
           'profile',
           'User Profile & Settings',
-          <CircleUser size={19} strokeWidth={1.7} />,
+          <CircleUser size={19} strokeWidth={1.35} />,
           'Ctrl+3'
         )}
       </div>

@@ -155,3 +155,48 @@
   background-color: var(--attention);
   border: 1.5px solid var(--sidebar-bg);
 }
+
+/* Tree-like Multi-Agent Orchestrator Icon (line strokes, pulse on hover/active) */
+.nav-orch-node,
+.nav-orch-link {
+  transition: opacity 0.2s ease;
+}
+
+.nav-orch-svg.is-active .nav-orch-w1,
+.sidebar-icon-btn:hover .nav-orch-w1 {
+  animation: nav-orch-pulse 1.8s ease-in-out infinite 0s;
+}
+
+.nav-orch-svg.is-active .nav-orch-w2,
+.sidebar-icon-btn:hover .nav-orch-w2 {
+  animation: nav-orch-pulse 1.8s ease-in-out infinite 0.32s;
+}
+
+.nav-orch-svg.is-active .nav-orch-w3,
+.sidebar-icon-btn:hover .nav-orch-w3 {
+  animation: nav-orch-pulse 1.8s ease-in-out infinite 0.64s;
+}
+
+.nav-orch-svg.is-active .nav-orch-hub,
+.sidebar-icon-btn:hover .nav-orch-hub {
+  animation: nav-orch-hub-pulse 1.8s ease-in-out infinite;
+}
+
+@keyframes nav-orch-pulse {
+  0%, 100% { opacity: 0.45; }
+  50% { opacity: 1; }
+}
+
+@keyframes nav-orch-hub-pulse {
+  0%, 100% { opacity: 0.78; }
+  50% { opacity: 1; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .nav-orch-w1,
+  .nav-orch-w2,
+  .nav-orch-w3,
+  .nav-orch-hub {
+    animation: none !important;
+  }
+}

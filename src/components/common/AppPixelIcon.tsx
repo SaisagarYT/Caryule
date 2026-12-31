@@ -85,12 +85,9 @@ import './AppPixelIcon.css';
 
 function makePixelIcon(Icon: React.ComponentType<LucideProps>, displayName: string) {
   const Wrapped = React.forwardRef<SVGSVGElement, LucideProps>(
-    ({ className = '', fill, strokeWidth = 1.75, ...rest }, ref) => {
-      const isSolid = Boolean(fill && fill !== 'none');
-      const cls = ['caryule-px-icon', isSolid ? 'is-solid' : '', className]
-        .filter(Boolean)
-        .join(' ');
-      return <Icon ref={ref} fill={fill} strokeWidth={strokeWidth} className={cls} {...rest} />;
+    ({ className = '', strokeWidth = 1.35, ...rest }, ref) => {
+      const cls = ['caryule-px-icon', className].filter(Boolean).join(' ');
+      return <Icon ref={ref} {...rest} fill="none" strokeWidth={strokeWidth} className={cls} />;
     }
   );
   Wrapped.displayName = displayName;

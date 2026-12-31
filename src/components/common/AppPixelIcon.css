@@ -1,6 +1,11 @@
 .caryule-px-icon {
   display: inline-block;
   flex-shrink: 0;
+  fill: none !important;
+  stroke: currentColor;
+  stroke-width: 1.35 !important;
+  stroke-linecap: round;
+  stroke-linejoin: round;
   transition: opacity 0.16s ease, transform 0.16s ease;
 }
 
