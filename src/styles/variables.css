@@ -13,33 +13,33 @@
      Taste Code Reverse-Engineered Design Tokens (Single Source of Truth)
      ========================================================================== */
 
-  /* 1. Surfaces & Background Layers (Neutral Stone Graphite Dark Mode) */
-  --bg: #0f0f11;
-  --bg-rail: #141417;
-  --bg-prompt: #1b1b1f;
-  --bg-shelf: #141417;
-  --surface: #1b1b1f;
-  --surface-2: #161619;
-  --surface-3: #242429;
-  --control-hover: rgba(255, 255, 255, 0.06);
-  --menu-hover: rgba(255, 255, 255, 0.09);
+  /* 1. Surfaces & Background Layers (SaaS Lifted Matte Charcoal Dark Mode) */
+  --bg: #17181c;
+  --bg-rail: #121316;
+  --bg-prompt: #212328;
+  --bg-shelf: #1a1c21;
+  --surface: #1e2025;
+  --surface-2: #25282f;
+  --surface-3: #2e323a;
+  --control-hover: rgba(255, 255, 255, 0.075);
+  --menu-hover: rgba(255, 255, 255, 0.11);
 
   /* App Shell & Canvas Integration */
   --app-shell-bg: var(--bg-rail);
   --sidebar-bg: var(--bg-rail);
   --canvas-bg: var(--bg);
-  --logo-box: #1b1b1f;
+  --logo-box: #212328;
 
-  /* 2. Chrome Borders & Lines (Whisper-thin neutral hairlines) */
-  --chrome-border: rgba(255, 255, 255, 0.08);
-  --line: rgba(255, 255, 255, 0.055);
-  --line-strong: rgba(255, 255, 255, 0.15);
+  /* 2. Chrome Borders & Lines (Crisp hairline separation) */
+  --chrome-border: rgba(255, 255, 255, 0.11);
+  --line: rgba(255, 255, 255, 0.08);
+  --line-strong: rgba(255, 255, 255, 0.20);
   --canvas-border: 1px solid var(--chrome-border);
 
   /* 3. Text & Typography Hierarchy */
-  --text: #f4f4f6;
-  --text-2: #a1a1aa;
-  --text-3: #71717a;
+  --text: #f3f4f6;
+  --text-2: #a9b0bc;
+  --text-3: #7d8594;
   --font-system: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   --font-family: var(--font-system);
   --font-mono: "JetBrains Mono", "Cascadia Code", ui-monospace, monospace;
