@@ -3,8 +3,8 @@ import { motion, AnimatePresence } from 'framer-motion';
 import {
   ChevronDown,
   SquarePen,
-  Columns2,
   X,
+  ArrowUpRight,
   Lightbulb,
   Search,
   ChevronRight,
@@ -20,11 +20,15 @@ import {
   Mic,
   Pause,
   Play,
-} from 'lucide-react';
+  Plus,
+  Pencil,
+  Trash2,
+} from '../common/AppPixelIcon';
 import { useBrowserStore } from '../../store/useBrowserStore';
 import { useAgentStore } from '../../store/useAgentStore';
 import { useVoiceDictation } from '../../hooks/useVoiceDictation';
 import { ModelSelector } from '../common/ModelSelector';
+import { PixelIcon } from '../common/PixelIcon';
 import { SaaSComposer } from '../common/SaaSComposer';
 import {
   cancelRun,
@@ -125,7 +129,11 @@ export const AIChatSidebar: React.FC = () => {
   const [activeRunningPrompt, setActiveRunningPrompt] = useState<string>('');
   const [showContextPicker, setShowContextPicker] = useState(false);
   const [showSessionsMenu, setShowSessionsMenu] = useState(false);
+  const [composerMode, setComposerMode] = useState<'ask' | 'think' | 'act'>('ask');
   const [sessions, setSessions] = useState<ChatSessionRecord[]>([]);
+  const [sessionSearch, setSessionSearch] = useState('');
+  const [renamingSessionId, setRenamingSessionId] = useState<string | null>(null);
+  const [renameDraft, setRenameDraft] = useState('');
   const [activeSessionId, setActiveSessionId] = useState<string>(() => `session-${Date.now()}`);
   const [expandedThoughtId, setExpandedThoughtId] = useState<string | null>(null);
 
@@ -175,7 +183,7 @@ export const AIChatSidebar: React.FC = () => {
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<Record<string, 'up' | 'down'>>({});
   const [hoveredThumbsUp, setHoveredThumbsUp] = useState<string | null>(null);
-  const [attachedFiles, setAttachedFiles] = useState<string[]>([]);
+  const [attachedFiles, setAttachedFiles] = useState<Array<{ name: string; content: string }>>([]);
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
@@ -316,6 +324,13 @@ export const AIChatSidebar: React.FC = () => {
       timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
     };
 
+    const attachedContext =
+      attachedFiles.length > 0
+        ? attachedFiles
+            .map((f) => `### Attached File: ${f.name}\n${f.content}`)
+            .join('\n\n')
+        : undefined;
+
     const runSources = buildSourcesFromTabs(effectiveContext);
     setMessages((prev) => [...prev, userMsg]);
     setInput('');
@@ -330,23 +345,33 @@ export const AIChatSidebar: React.FC = () => {
     await executeGoal(query, {
       model: selectedModel,
       forceBrowserExecution,
+      reasoningMode: composerMode,
+      attachedContext,
       onRunStarted: (run: TaskRun) => {
         setActiveSidebarRunId(run.id);
         const isMulti = run.intent === 'multi_task_web';
-        setMessages((prev) => [
-          ...prev,
-          {
-            id: `assistant-${run.id}`,
-            role: 'assistant',
-            runId: run.id,
-            thoughtTime: isMulti
-              ? `Decomposed into ${run.subTasks.length} isolated contexts`
-              : undefined,
-            thoughtDetails: isMulti ? run.intentReason : undefined,
-            sources: isMulti ? runSources : [],
-            timestamp: run.createdAt,
-          },
-        ]);
+        const nextMsg: ChatMessage = {
+          id: `assistant-${run.id}`,
+          role: 'assistant',
+          runId: run.id,
+          thoughtTime: isMulti
+            ? `Decomposed into ${run.subTasks.length} isolated ${run.subTasks.length === 1 ? 'context' : 'contexts'}`
+            : undefined,
+          thoughtDetails: isMulti ? run.intentReason : undefined,
+          sources: isMulti ? runSources : [],
+          timestamp: run.createdAt,
+        };
+        setMessages((prev) => {
+          const existingIdx = prev.findIndex(
+            (m) => m.id === nextMsg.id || (m.role === 'assistant' && m.runId === run.id)
+          );
+          if (existingIdx !== -1) {
+            const copy = [...prev];
+            copy[existingIdx] = { ...copy[existingIdx], ...nextMsg };
+            return copy;
+          }
+          return [...prev, nextMsg];
+        });
       },
     });
   };
@@ -361,7 +386,7 @@ export const AIChatSidebar: React.FC = () => {
       setIsCustomContext(true);
     }
 
-    void launchGoalRun(query, effectiveContext, false);
+    void launchGoalRun(query, effectiveContext, composerMode === 'act');
     requestAnimationFrame(() => textareaRef.current?.focus());
   };
 
@@ -391,6 +416,7 @@ export const AIChatSidebar: React.FC = () => {
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
     if (e.key === 'Enter' && !e.shiftKey) {
+      if (e.repeat || e.nativeEvent.isComposing) return;
       e.preventDefault();
       handleSend();
     }
@@ -442,6 +468,36 @@ export const AIChatSidebar: React.FC = () => {
     setActiveSidebarRunId(null);
     setMessages(session.messages);
     setShowSessionsMenu(false);
+    setSessionSearch('');
+  };
+
+  const handleDeleteSession = (e: React.MouseEvent, sessionId: string) => {
+    e.stopPropagation();
+    setSessions((prev) => prev.filter((s) => s.id !== sessionId));
+    if (renamingSessionId === sessionId) {
+      setRenamingSessionId(null);
+      setRenameDraft('');
+    }
+    if (activeSessionId === sessionId) {
+      handleNewChat();
+    }
+  };
+
+  const handleStartRename = (e: React.MouseEvent, sessionId: string, currentTitle: string) => {
+    e.stopPropagation();
+    setRenamingSessionId(sessionId);
+    setRenameDraft(currentTitle);
+  };
+
+  const handleCommitRename = (sessionId: string) => {
+    const clean = renameDraft.trim();
+    if (clean) {
+      setSessions((prev) =>
+        prev.map((s) => (s.id === sessionId ? { ...s, title: clean } : s))
+      );
+    }
+    setRenamingSessionId(null);
+    setRenameDraft('');
   };
 
   const handleSelectSyncedRun = (run: TaskRun) => {
@@ -462,7 +518,7 @@ export const AIChatSidebar: React.FC = () => {
         runId: run.id,
         thoughtTime:
           run.intent === 'multi_task_web'
-            ? `${run.subTasks.length} isolated contexts`
+            ? `${run.subTasks.length} isolated ${run.subTasks.length === 1 ? 'context' : 'contexts'}`
             : run.intent === 'navigate'
             ? 'Direct URL route'
             : 'Fast Q&A route',
@@ -490,11 +546,42 @@ export const AIChatSidebar: React.FC = () => {
     setActivePage('single-browser');
   };
 
-  const handleFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleFileSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = e.target.files;
-    if (files && files.length > 0) {
-      const names = Array.from(files).map((f) => f.name);
-      setAttachedFiles((prev) => [...prev, ...names]);
+    if (!files || files.length === 0) return;
+
+    const parsed: Array<{ name: string; content: string }> = [];
+    for (const file of Array.from(files)) {
+      const isTextLike =
+        file.type.startsWith('text/') ||
+        /\.(txt|md|markdown|json|csv|tsv|xml|yaml|yml|log|js|mjs|cjs|ts|tsx|jsx|py|html|css|sql)$/i.test(
+          file.name
+        );
+      if (isTextLike) {
+        try {
+          const raw = await file.text();
+          parsed.push({
+            name: file.name,
+            content: raw.slice(0, 12000),
+          });
+        } catch {
+          parsed.push({
+            name: file.name,
+            content: `[Unable to read file text: ${file.name}]`,
+          });
+        }
+      } else {
+        const kb = Math.max(1, Math.round(file.size / 1024));
+        parsed.push({
+          name: file.name,
+          content: `[Binary attachment: ${file.name} (${file.type || 'unknown'}, ${kb} KB)]`,
+        });
+      }
+    }
+
+    setAttachedFiles((prev) => [...prev, ...parsed]);
+    if (fileInputRef.current) {
+      fileInputRef.current.value = '';
     }
   };
 
@@ -590,9 +677,9 @@ export const AIChatSidebar: React.FC = () => {
     <motion.aside
       className="ai-chat-sidebar-wrapper"
       initial={{ width: 0, opacity: 0 }}
-      animate={{ width: 'auto', opacity: 1 }}
+      animate={{ width: sidebarWidth + 12, opacity: 1 }}
       exit={{ width: 0, opacity: 0 }}
-      transition={{ type: 'spring', stiffness: 320, damping: 30 }}
+      transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
       aria-label="Agentic Chat Drawer"
     >
       {isResizing && <div className="ai-sidebar-drag-overlay" aria-hidden="true" />}
@@ -631,11 +718,11 @@ export const AIChatSidebar: React.FC = () => {
       />
       <motion.div
         className="ai-chat-sidebar-card clean-chat-theme"
-        style={{ width: sidebarWidth }}
-        initial={{ x: 60, opacity: 0 }}
+        style={{ width: sidebarWidth, minWidth: sidebarWidth }}
+        initial={{ x: 24, opacity: 0 }}
         animate={{ x: 0, opacity: 1 }}
-        exit={{ x: 60, opacity: 0 }}
-        transition={{ type: 'spring', stiffness: 320, damping: 30 }}
+        exit={{ x: 24, opacity: 0 }}
+        transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
       >
         {/* 1. Header Bar: Session Switcher dropdown + Right Actions */}
         <div className="clean-chat-header">
@@ -643,10 +730,19 @@ export const AIChatSidebar: React.FC = () => {
             <button
               type="button"
               className="clean-chat-title-btn"
-              onClick={() => setShowSessionsMenu((prev) => !prev)}
+              onClick={() => {
+                setShowSessionsMenu((prev) => {
+                  const next = !prev;
+                  if (!next) {
+                    setSessionSearch('');
+                    setRenamingSessionId(null);
+                  }
+                  return next;
+                });
+              }}
               aria-expanded={showSessionsMenu}
               aria-haspopup="menu"
-              title="Switch chat session"
+              title={activeSpace ? `Switch chat session · Space: ${activeSpace.name}` : 'Switch chat session'}
               aria-label="Chat Sessions"
             >
               <span className="clean-title-text">{activeSessionTitle}</span>
@@ -654,77 +750,126 @@ export const AIChatSidebar: React.FC = () => {
             </button>
 
             <AnimatePresence>
-              {showSessionsMenu && (
-                <motion.div
-                  ref={sessionsMenuRef}
-                  className="clean-sessions-dropdown"
-                  role="menu"
-                  initial={{ opacity: 0, y: -4, scale: 0.98 }}
-                  animate={{ opacity: 1, y: 0, scale: 1 }}
-                  exit={{ opacity: 0, y: -4, scale: 0.98 }}
-                  transition={{ duration: 0.14 }}
-                >
-                  <button
-                    type="button"
-                    role="menuitem"
-                    className="clean-session-item is-active"
-                    onClick={() => setShowSessionsMenu(false)}
+              {showSessionsMenu && (() => {
+                const q = sessionSearch.trim().toLowerCase();
+                const otherSessions = sessions.filter(
+                  (s) => s.id !== activeSessionId && (!q || s.title.toLowerCase().includes(q))
+                );
+                const matchesActive = !q || activeSessionTitle.toLowerCase().includes(q);
+
+                return (
+                  <motion.div
+                    ref={sessionsMenuRef}
+                    className="clean-sessions-dropdown"
+                    role="menu"
+                    initial={{ opacity: 0, y: -6, scale: 0.98 }}
+                    animate={{ opacity: 1, y: 0, scale: 1 }}
+                    exit={{ opacity: 0, y: -5, scale: 0.98 }}
+                    transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
                   >
-                    <span className="clean-session-item-title">{activeSessionTitle}</span>
-                    <span className="clean-session-item-count">{messages.length} msgs</span>
-                  </button>
-                  {sessions
-                    .filter((s) => s.id !== activeSessionId)
-                    .map((s) => (
+                    <div className="clean-session-search-wrap">
+                      <Search size={12} className="clean-session-search-icon" aria-hidden="true" />
+                      <input
+                        type="text"
+                        className="clean-session-search-input"
+                        placeholder="Search chats…"
+                        aria-label="Search chats"
+                        value={sessionSearch}
+                        onChange={(e) => setSessionSearch(e.target.value)}
+                      />
+                    </div>
+
+                    <div className="clean-sessions-scroll">
+                      {matchesActive && (
+                        <div className="clean-session-row is-active">
+                          <button
+                            type="button"
+                            role="menuitem"
+                            className="clean-session-item is-active"
+                            onClick={() => setShowSessionsMenu(false)}
+                          >
+                            <Check size={12} strokeWidth={2.4} className="clean-session-check" aria-hidden="true" />
+                            <span className="clean-session-item-title">{activeSessionTitle}</span>
+                          </button>
+                        </div>
+                      )}
+
+                      {otherSessions.map((s) => (
+                        <div key={s.id} className="clean-session-row">
+                          {renamingSessionId === s.id ? (
+                            <input
+                              type="text"
+                              className="clean-session-rename-input"
+                              value={renameDraft}
+                              autoFocus
+                              onChange={(e) => setRenameDraft(e.target.value)}
+                              onKeyDown={(e) => {
+                                if (e.key === 'Enter') handleCommitRename(s.id);
+                                if (e.key === 'Escape') {
+                                  setRenamingSessionId(null);
+                                  setRenameDraft('');
+                                }
+                              }}
+                              onBlur={() => handleCommitRename(s.id)}
+                            />
+                          ) : (
+                            <>
+                              <button
+                                type="button"
+                                role="menuitem"
+                                className="clean-session-item"
+                                onClick={() => handleSelectSession(s)}
+                              >
+                                <span className="clean-session-item-title">{s.title}</span>
+                              </button>
+                              <div className="clean-session-row-actions">
+                                <button
+                                  type="button"
+                                  className="clean-session-action-btn"
+                                  title="Rename chat"
+                                  aria-label={`Rename ${s.title}`}
+                                  onClick={(e) => handleStartRename(e, s.id, s.title)}
+                                >
+                                  <Pencil size={11} />
+                                </button>
+                                <button
+                                  type="button"
+                                  className="clean-session-action-btn is-danger"
+                                  title="Delete chat"
+                                  aria-label={`Delete ${s.title}`}
+                                  onClick={(e) => handleDeleteSession(e, s.id)}
+                                >
+                                  <Trash2 size={11} />
+                                </button>
+                              </div>
+                            </>
+                          )}
+                        </div>
+                      ))}
+
+                      {!matchesActive && otherSessions.length === 0 && (
+                        <div className="clean-session-empty">No matching chats</div>
+                      )}
+                    </div>
+
+                    <div className="clean-session-footer">
                       <button
-                        key={s.id}
                         type="button"
                         role="menuitem"
-                        className="clean-session-item"
-                        onClick={() => handleSelectSession(s)}
+                        className="clean-session-new-btn"
+                        onClick={handleNewChat}
                       >
-                        <span className="clean-session-item-title">{s.title}</span>
-                        <span className="clean-session-item-count">{s.messages.length} msgs</span>
+                        <Plus size={13} strokeWidth={2.2} aria-hidden="true" />
+                        <span>New session</span>
                       </button>
-                    ))}
-                  {runs.length > 0 && (
-                    <>
-                      <div className="clean-session-divider">Synced Agent Runs</div>
-                      {runs.slice(0, 6).map((r) => (
-                        <button
-                          key={r.id}
-                          type="button"
-                          role="menuitem"
-                          className={`clean-session-item ${activeSidebarRunId === r.id ? 'is-active' : ''}`}
-                          onClick={() => handleSelectSyncedRun(r)}
-                        >
-                          <span className="clean-session-item-title">{r.goal}</span>
-                          <span className="clean-session-item-count">
-                            {r.intent === 'multi_task_web' ? `${r.subTasks.length} ctx` : r.intent}
-                          </span>
-                        </button>
-                      ))}
-                    </>
-                  )}
-                  <button
-                    type="button"
-                    role="menuitem"
-                    className="clean-session-item"
-                    onClick={handleNewChat}
-                  >
-                    <span className="clean-session-item-title">+ Start new session</span>
-                  </button>
-                </motion.div>
-              )}
+                    </div>
+                  </motion.div>
+                );
+              })()}
             </AnimatePresence>
           </div>
 
           <div className="clean-header-actions">
-            {activeSpace && (
-              <span className="clean-space-pill" title={`Session space: ${activeSpace.partition}`}>
-                {activeSpace.name}
-              </span>
-            )}
             <button
               type="button"
               className="clean-header-icon-btn"
@@ -733,16 +878,6 @@ export const AIChatSidebar: React.FC = () => {
               aria-label="New Chat"
             >
               <SquarePen size={14} strokeWidth={1.8} />
-            </button>
-
-            <button
-              type="button"
-              className="clean-header-icon-btn"
-              onClick={() => setActivePage('multi-browser')}
-              title="Open Split View"
-              aria-label="Open Split View"
-            >
-              <Columns2 size={14} strokeWidth={1.8} />
             </button>
 
             <button
@@ -762,12 +897,12 @@ export const AIChatSidebar: React.FC = () => {
           {/* Welcome / Empty State when conversation is fresh */}
           {messages.length === 0 && (
             <div className="clean-empty-state">
-              <div className="clean-empty-icon-wrap">
-                <Cpu size={18} className="text-[var(--text-2)]" />
+              <div className="clean-empty-icon-wrap" aria-hidden="true">
+                <PixelIcon name="spark" size={22} active />
               </div>
               <h2 className="clean-empty-title">What would you like to explore?</h2>
               <p className="clean-empty-subtitle">
-                Context is linked to <strong>{contextName}</strong>. Ask anything or pick a quick prompt:
+                Linked to <strong>{contextName}</strong>
               </p>
 
               <div className="clean-empty-prompt-chips">
@@ -778,7 +913,8 @@ export const AIChatSidebar: React.FC = () => {
                     className="clean-empty-chip-btn"
                     onClick={() => handleSend(item.query, item.context)}
                   >
-                    <span>{item.label}</span>
+                    <span className="clean-empty-chip-label">{item.label}</span>
+                    <ArrowUpRight size={13} strokeWidth={1.8} className="clean-empty-chip-arrow" aria-hidden="true" />
                   </button>
                 ))}
               </div>
@@ -852,7 +988,9 @@ export const AIChatSidebar: React.FC = () => {
                           onClick={() => setExpandedResultsId(isResultsOpen ? null : m.id)}
                         >
                           <Search size={13} strokeWidth={1.8} className="clean-meta-icon" />
-                          <span className="clean-meta-label">{sources.length} sources</span>
+                          <span className="clean-meta-label">
+                            {sources.length} {sources.length === 1 ? 'source' : 'sources'}
+                          </span>
 
                           {/* Dynamic Source Badges */}
                           <div className="clean-source-badges">
@@ -1057,62 +1195,50 @@ export const AIChatSidebar: React.FC = () => {
             isRunning={agentStatus !== 'idle'}
             onStop={handleStop}
             disableSend={agentStatus === 'idle' && !input.trim()}
-            placeholder="Ask anything, summarize this tab, or run a task..."
+            placeholder={
+              attachedFiles.length > 0
+                ? 'Write a message from attached documents...'
+                : composerMode === 'act'
+                ? 'Describe an action to run on this tab...'
+                : composerMode === 'think'
+                ? 'Ask a deep question to reason through...'
+                : 'Ask anything or summarize this tab...'
+            }
             ariaLabel="AI Sidebar Prompt"
             popover={
-              <>
-                <AnimatePresence>
-                  {showContextPicker && tabs.length > 1 && (
-                    <motion.div
-                      ref={contextPickerRef}
-                      className="prompt-context-dropdown"
-                      initial={{ opacity: 0, y: 4, scale: 0.98 }}
-                      animate={{ opacity: 1, y: 0, scale: 1 }}
-                      exit={{ opacity: 0, y: 4, scale: 0.98 }}
-                      transition={{ duration: 0.15 }}
-                    >
-                      <div className="prompt-dropdown-header">Switch Tab Context</div>
-                      {tabs.map((tab) => (
-                        <button
-                          key={tab.id}
-                          type="button"
-                          className={`prompt-dropdown-item ${contextName === (tab.title || 'Active Tab') ? 'is-active' : ''}`}
-                          onClick={() => {
-                            setContextName(tab.title || tab.url || 'Active Tab');
-                            setIsCustomContext(tab.id !== activeTabId);
-                            setShowContextPicker(false);
-                          }}
-                        >
-                          {tab.favicon ? (
-                            <img src={tab.favicon} alt="" className="w-3.5 h-3.5 rounded-sm shrink-0" />
-                          ) : (
-                            <Globe size={13} className="text-[var(--text-2)] shrink-0" />
-                          )}
-                          <span>{tab.title || tab.url || 'New Tab'}</span>
-                        </button>
-                      ))}
-                    </motion.div>
-                  )}
-                </AnimatePresence>
-
-                {attachedFiles.length > 0 && (
-                  <div className="prompt-attached-chips-row">
-                    {attachedFiles.map((fname, fidx) => (
-                      <span key={fidx} className="prompt-file-chip">
-                        <FileText size={11} className="text-[var(--text-2)] shrink-0" />
-                        <span className="prompt-file-chip-name">{fname}</span>
-                        <button
-                          type="button"
-                          className="prompt-file-chip-remove"
-                          onClick={() => setAttachedFiles((prev) => prev.filter((_, idx) => idx !== fidx))}
-                        >
-                          <X size={10} />
-                        </button>
-                      </span>
+              <AnimatePresence>
+                {showContextPicker && tabs.length > 1 && (
+                  <motion.div
+                    ref={contextPickerRef}
+                    className="prompt-context-dropdown"
+                    initial={{ opacity: 0, y: 4, scale: 0.98 }}
+                    animate={{ opacity: 1, y: 0, scale: 1 }}
+                    exit={{ opacity: 0, y: 4, scale: 0.98 }}
+                    transition={{ duration: 0.15 }}
+                  >
+                    <div className="prompt-dropdown-header">Switch Tab Context</div>
+                    {tabs.map((tab) => (
+                      <button
+                        key={tab.id}
+                        type="button"
+                        className={`prompt-dropdown-item ${contextName === (tab.title || 'Active Tab') ? 'is-active' : ''}`}
+                        onClick={() => {
+                          setContextName(tab.title || tab.url || 'Active Tab');
+                          setIsCustomContext(tab.id !== activeTabId);
+                          setShowContextPicker(false);
+                        }}
+                      >
+                        {tab.favicon ? (
+                          <img src={tab.favicon} alt="" className="w-3.5 h-3.5 rounded-sm shrink-0" />
+                        ) : (
+                          <Globe size={13} className="text-[var(--text-2)] shrink-0" />
+                        )}
+                        <span>{tab.title || tab.url || 'New Tab'}</span>
+                      </button>
                     ))}
-                  </div>
+                  </motion.div>
                 )}
-              </>
+              </AnimatePresence>
             }
             topTray={
               agentStatus !== 'idle' ? (
@@ -1152,19 +1278,34 @@ export const AIChatSidebar: React.FC = () => {
                   )}
                 </div>
               ) : (
-                <div className="prompt-context-row">
+                <div className="prompt-bezel-chips-strip">
                   <button
                     type="button"
-                    className="prompt-context-pill"
+                    className="prompt-ref-chip"
                     onClick={() => {
                       if (tabs.length > 1) setShowContextPicker((prev) => !prev);
                     }}
-                    title={`Active context: ${contextName}`}
+                    title={tabs.length > 1 ? `Switch tab context (${contextName})` : `Linked tab: ${contextName}`}
                     style={tabs.length <= 1 ? { cursor: 'default' } : undefined}
                   >
-                    <Globe size={12} className="text-[var(--text-2)] shrink-0" strokeWidth={1.8} />
-                    <span className="prompt-context-pill-text">{contextName}</span>
+                    <Globe size={12} className="shrink-0" strokeWidth={1.75} />
+                    <span className="prompt-ref-chip-label">{contextName}</span>
                   </button>
+
+                  {attachedFiles.map((file, fidx) => (
+                    <span key={`${file.name}-${fidx}`} className="prompt-ref-chip">
+                      <FileText size={12} className="shrink-0" strokeWidth={1.75} />
+                      <span className="prompt-ref-chip-label">{file.name}</span>
+                      <button
+                        type="button"
+                        className="prompt-ref-chip-remove"
+                        aria-label={`Remove ${file.name}`}
+                        onClick={() => setAttachedFiles((prev) => prev.filter((_, idx) => idx !== fidx))}
+                      >
+                        <X size={11} strokeWidth={2} />
+                      </button>
+                    </span>
+                  ))}
                 </div>
               )
             }
@@ -1172,21 +1313,58 @@ export const AIChatSidebar: React.FC = () => {
               <>
                 <button
                   type="button"
-                  className="prompt-tool-pill-btn"
+                  className="prompt-ref-attach-btn"
                   onClick={() => fileInputRef.current?.click()}
                   title="Attach documents"
                   aria-label="Attach documents"
                 >
-                  <Paperclip size={12.5} strokeWidth={1.9} />
-                  <span>Attach</span>
+                  <Paperclip size={13.5} strokeWidth={1.8} />
                 </button>
 
-                <ModelSelector
-                  variant="radix"
-                  value={selectedModel}
-                  onChange={setSelectedModel}
-                  ariaLabel="Select Intelligence Model"
-                />
+                <div className="prompt-ref-mode-group" role="tablist" aria-label="Prompt mode">
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={composerMode === 'ask'}
+                    className={`prompt-ref-mode-btn ${composerMode === 'ask' ? 'is-active' : ''}`}
+                    onClick={() => setComposerMode('ask')}
+                    title="Ask / Write"
+                    aria-label="Ask mode"
+                  >
+                    <Pencil size={13} strokeWidth={1.8} />
+                  </button>
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={composerMode === 'think'}
+                    className={`prompt-ref-mode-btn ${composerMode === 'think' ? 'is-active' : ''}`}
+                    onClick={() => setComposerMode('think')}
+                    title="Deep Think"
+                    aria-label="Think mode"
+                  >
+                    <Lightbulb size={13} strokeWidth={1.8} />
+                  </button>
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={composerMode === 'act'}
+                    className={`prompt-ref-mode-btn ${composerMode === 'act' ? 'is-active' : ''}`}
+                    onClick={() => setComposerMode('act')}
+                    title="Browser Action"
+                    aria-label="Action mode"
+                  >
+                    <Play size={12.5} strokeWidth={1.8} />
+                  </button>
+                </div>
+
+                <div className="prompt-ref-model-wrap">
+                  <ModelSelector
+                    variant="radix"
+                    value={selectedModel}
+                    onChange={setSelectedModel}
+                    ariaLabel="Select Intelligence Model"
+                  />
+                </div>
               </>
             }
             rightTools={

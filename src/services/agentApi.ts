@@ -1,4 +1,4 @@
-import { normalizeMarkdownLayout } from '../components/common/MarkdownView';
+﻿import { normalizeMarkdownLayout } from '../components/common/MarkdownView';
 import { useAgentStore } from '../store/useAgentStore';
 import { useBrowserStore } from '../store/useBrowserStore';
 import type { AgentModel } from '../types';
@@ -24,6 +24,8 @@ export interface IntentClassification {
 export interface ExecuteGoalOptions {
   model?: AgentModel;
   forceBrowserExecution?: boolean;
+  reasoningMode?: 'ask' | 'think' | 'act';
+  attachedContext?: string;
   appendToRunId?: string;
   skillId?: string;
   onRunStarted?: (run: TaskRun) => void;
@@ -774,7 +776,7 @@ const buildAggregatedResult = (run: TaskRun): AggregatedResult => {
       : `Finished concurrent run with ${completed.length} verified subtask(s) and ${aborted.length} stopped subtask(s).`;
 
   const markdown = [
-    `# Carule Task Aggregation`,
+    `# Caryule Task Aggregation`,
     ``,
     `**Goal:** ${run.goal}`,
     `**Intent Route:** ${run.intent}`,
@@ -1430,6 +1432,7 @@ const DIRECT_ACTIONS = new Set([
   'hotkey',
   'paste',
   'clickAt',
+  'dblclickAt',
   'drag',
   'media',
 ]);
@@ -1608,6 +1611,12 @@ async function executeWorkerOnRealBrowserView(
         neo.snapshot(watchTabId),
         neo.read(watchTabId).catch(() => null),
       ]);
+      const stepProgress = Math.min(78, 34 + step * 4);
+      await reportWorkerStep(backendUrl, runId, subTask.id, {
+        phase: 'planner',
+        progress: stepProgress,
+        currentAction: `Thinking (Step ${step + 1}/10) — analyzing ${snap.title || subTask.targetApp}`,
+      });
       const planRes = await fetch(`${backendUrl}/api/browser/plan-step`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -1628,6 +1637,20 @@ async function executeWorkerOnRealBrowserView(
         finalReply = String(plan.reply || '').trim();
         break;
       }
+      const actionLabel =
+        plan.action === 'saveMemory'
+          ? `Saving note: "${String(plan.memoryItem || '').slice(0, 36)}"`
+          : `${plan.action}${plan.text ? `: "${String(plan.text).slice(0, 32)}"` : plan.ref ? ` [${plan.ref}]` : ''}`;
+      await reportWorkerStep(backendUrl, runId, subTask.id, {
+        phase: 'browser',
+        progress: Math.min(82, stepProgress + 2),
+        currentAction: actionLabel,
+        step: {
+          phase: 'browser',
+          action: plan.action,
+          detail: String(plan.text || plan.url || plan.ref || plan.direction || plan.memoryItem || ''),
+        },
+      });
       const outcome = await executePlannedNeoAction(neo, watchTabId, plan, logs, memory);
       if (outcome === 'break') {
         finalReply = String(plan.reply || '').trim();
@@ -1753,7 +1776,16 @@ export const executeGoal = async (
     }
   }
 
-  const classification = classifyIntent(goal, options.forceBrowserExecution);
+  const isChatOnlyMode = options.reasoningMode === 'ask' || options.reasoningMode === 'think';
+  const classification = isChatOnlyMode
+    ? {
+        intent: 'fast_qa' as IntentRoute,
+        reason:
+          options.reasoningMode === 'think'
+            ? 'Think mode: deep reasoning handled directly without browser automation.'
+            : 'Ask mode: conversational response handled directly without browser automation.',
+      }
+    : classifyIntent(goal, options.forceBrowserExecution);
   const runId = `run-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 5)}`;
 
   // Fast Navigation: open/navigate the active browser tab directly in both Live and Simulation modes
@@ -1785,7 +1817,7 @@ export const executeGoal = async (
     return navRun;
   }
 
-  // Live In-Carule Browser Action Loop (drives active BrowserView via real CDP mouse/keyboard + neo.snapshot/read)
+  // Live In-Caryule Browser Action Loop (drives active BrowserView via real CDP mouse/keyboard + neo.snapshot/read)
   const activeHttpTab = browserStore.tabs.find((t) => t.id === browserStore.activeTabId)?.url?.startsWith('http');
   const isMultiRangeWorkflow =
     /\bfrom\s+\d+k?\s*(?:to|-|–)\s*\d+k?\b/i.test(goal) && /\b(each|every|budget|range)\b/i.test(goal);
@@ -1802,6 +1834,7 @@ export const executeGoal = async (
       (Boolean(activeHttpTab) && /^(?:open|view|show)\s+/i.test(goal)) ||
       (Boolean(activeHttpTab) && /\b(you do it|do it|check|read|analyze|reviews?)\b/i.test(goal)));
   if (
+    !isChatOnlyMode &&
     agentStore.executionMode === 'live' &&
     !options.forceBrowserExecution &&
     isActionGoal &&
@@ -1814,7 +1847,7 @@ export const executeGoal = async (
         id: runId,
         goal,
         intent: 'fast_qa',
-        intentReason: 'Executing directly inside the active Carule BrowserView.',
+        intentReason: 'Executing directly inside the active Caryule BrowserView.',
         model,
         spaceId: agentStore.activeSpaceId,
         status: 'running',
@@ -1849,7 +1882,9 @@ export const executeGoal = async (
         let finalReply = '';
         let lastSig = '';
         let repeatCount = 0;
-        const maxSteps = 18;
+        const maxSteps = /\b(slides?|presentation|deck|powerpoint|pptx|google\s+docs?)\b/i.test(goal)
+          ? 30
+          : 18;
         for (let step = 0; step < maxSteps; step++) {
           if ((await waitRunGate(runId)) === 'cancelled') {
             finalReply = 'Stopped by user.';
@@ -1991,6 +2026,10 @@ export const executeGoal = async (
           window.electronAPI?.neo
       );
 
+      const combinedTabMarkdown = options.attachedContext
+        ? `${activeTabMarkdown ? `${activeTabMarkdown}\n\n` : ''}${options.attachedContext}`
+        : activeTabMarkdown;
+
       const response = await fetch(`${agentStore.backendUrl}/api/tasks/execute`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -1998,22 +2037,53 @@ export const executeGoal = async (
           runId,
           goal,
           model,
+          reasoningMode: options.reasoningMode || (options.forceBrowserExecution ? 'act' : 'ask'),
+          thinking: options.reasoningMode === 'think',
           spaceId: agentStore.activeSpaceId,
           securityPolicy: agentStore.securityPolicy,
           elementTarget: agentStore.selectedElementTarget,
           clientDriven: isClientDriven,
           activeTabUrl: activeTab?.url || '',
-          activeTabMarkdown,
+          activeTabMarkdown: combinedTabMarkdown,
         }),
       });
       if (!response.ok) {
         throw new Error(`Backend responded with HTTP ${response.status}`);
       }
       const data = await response.json();
-      if (data?.run) {
-        agentStore.upsertRun(data.run as TaskRun);
-        options.onRunCompleted?.(data.run as TaskRun);
-        return data.run as TaskRun;
+      const latestRunState = useAgentStore.getState().runs.find((r) => r.id === runId);
+      if (latestRunState?.status === 'cancelled') {
+        return latestRunState;
+      }
+      if (data?.run && data.run.status !== 'running') {
+        const directSummary = String(data.run.aggregatedSummary || '').trim();
+        const mappedDirectRun: TaskRun = {
+          ...initialRun,
+          ...data.run,
+          id: data.run.id || initialRun.id,
+          customTitle: data.run.runTitle || data.run.customTitle || initialRun.customTitle,
+          orchestratorThought: data.run.orchestratorThought || initialRun.orchestratorThought,
+          intentReason: data.run.orchestratorThought || initialRun.intentReason,
+          aggregatedResult:
+            data.run.aggregatedResult ||
+            (directSummary
+              ? {
+                  summary: directSummary,
+                  bullets: [],
+                  citations: [],
+                  markdown: directSummary,
+                }
+              : initialRun.aggregatedResult),
+        };
+        agentStore.upsertRun(mappedDirectRun);
+        if (options.reasoningMode === 'act' && directSummary) {
+          const urlMatch = directSummary.match(/https?:\/\/[^\s)\]"'>]+/i);
+          if (urlMatch) {
+            useBrowserStore.getState().navigateActiveTab(urlMatch[0]);
+          }
+        }
+        options.onRunCompleted?.(mappedDirectRun);
+        return mappedDirectRun;
       }
 
       if (data?.runId && data?.streamUrl && typeof EventSource !== 'undefined') {
@@ -2036,6 +2106,9 @@ export const executeGoal = async (
         const liveRun: TaskRun = {
           ...initialRun,
           id: data.runId,
+          customTitle: data.runTitle || data.run?.runTitle || initialRun.customTitle,
+          orchestratorThought:
+            data.orchestratorThought || data.run?.orchestratorThought || initialRun.orchestratorThought,
           topology: mappedSubTasks.some((s) => (s.stage || 1) > 1)
             ? 'coordinated'
             : mappedSubTasks.length > 1
@@ -2045,6 +2118,16 @@ export const executeGoal = async (
         };
         agentStore.upsertRun(liveRun);
         options.onRunStarted?.(liveRun);
+
+        // In Act/Play mode from the single-tab sidebar, always open the target URL
+        // in the visible active tab so the user sees the site immediately (both Web & Electron).
+        if (
+          options.reasoningMode === 'act' &&
+          mappedSubTasks.length === 1 &&
+          /^https?:\/\//i.test(mappedSubTasks[0].targetUrl || '')
+        ) {
+          useBrowserStore.getState().navigateActiveTab(mappedSubTasks[0].targetUrl);
+        }
 
         const sse = new EventSource(`${agentStore.backendUrl}${data.streamUrl}`);
 
@@ -2140,6 +2223,9 @@ export const executeGoal = async (
 
             return {
               ...curr,
+              customTitle: completed?.runTitle || curr.customTitle,
+              orchestratorThought: completed?.orchestratorThought || curr.orchestratorThought,
+              intentReason: completed?.orchestratorThought || curr.intentReason,
               subTasks: nextSubTasks,
               status: completed?.status === 'completed' ? 'completed' : 'failed',
               finishedAt,
@@ -2179,6 +2265,15 @@ export const executeGoal = async (
             progress: st.progress,
             currentAction: st.currentAction,
             extractedSummary: st.summary || curr.extractedSummary,
+            steps: Array.isArray(st.steps)
+              ? st.steps.map((stepItem: any, idx: number) => ({
+                  id: curr.steps[idx]?.id || `${st.id}-step-${idx}`,
+                  phase: stepItem.phase || st.phase,
+                  action: stepItem.action || '',
+                  detail: stepItem.detail || '',
+                  timestamp: curr.steps[idx]?.timestamp || nowTimeLabel(),
+                }))
+              : curr.steps,
           }));
         });
 
@@ -2218,7 +2313,7 @@ export const executeGoal = async (
       const message =
         err instanceof Error
           ? err.message
-          : 'Unable to reach Carule orchestrator backend.';
+          : 'Unable to reach Caryule orchestrator backend.';
       const failedRun: TaskRun = {
         ...initialRun,
         status: 'failed',
@@ -2384,7 +2479,7 @@ export const executeGoal = async (
           normalizedGoal.includes(s.name.toLowerCase())
       );
 
-  // Simulation path: Automatic AI-Planned Concurrent + Staged Execution (Core Carule Novelty)
+  // Simulation path: Automatic AI-Planned Concurrent + Staged Execution (Core Caryule Novelty)
   const blueprints = detectBlueprintsForGoal(goal);
   const stages = [...new Set(blueprints.map((b) => b.stage || 1))].sort((a, b) => a - b);
   const firstStage = stages[0] ?? 1;

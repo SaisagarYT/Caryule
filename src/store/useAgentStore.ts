@@ -986,7 +986,7 @@ export const useAgentStore = create<AgentStoreState>((set) => ({
       return { tabChats: next };
     }),
 
-  removeRun: (runId) =>
+  removeRun: (runId) => {
     set((state) => {
       const next = state.runs.filter((r) => r.id !== runId);
       persistRuns(next);
@@ -994,7 +994,16 @@ export const useAgentStore = create<AgentStoreState>((set) => ({
         runs: next,
         activeRunId: state.activeRunId === runId ? null : state.activeRunId,
       };
-    }),
+    });
+    if (typeof fetch !== 'undefined') {
+      const { backendUrl } = useAgentStore.getState();
+      void fetch(`${backendUrl}/api/runs/delete`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ids: [runId] }),
+      }).catch(() => {});
+    }
+  },
 
   restoreRuns: (runsToRestore, selectRunId) =>
     set((state) => {
@@ -1087,16 +1096,23 @@ export const useAgentStore = create<AgentStoreState>((set) => ({
             for (const dr of dbRuns) {
               const existing = byId.get(dr.id);
               const startedMs = Date.parse(dr.createdAt) || Date.now();
+              const subCount = Array.isArray(dr.subTasks) ? dr.subTasks.length : 0;
+              const hydratedStatus =
+                dr.status === 'running' || dr.status === 'waiting_hitl'
+                  ? dr.aggregatedSummary
+                    ? 'completed'
+                    : 'paused'
+                  : dr.status || 'completed';
               const mapped: TaskRun = existing
-                ? { ...existing, status: dr.status || existing.status }
+                ? { ...existing, status: hydratedStatus || existing.status }
                 : {
                     id: dr.id,
                     goal: dr.goal || '',
-                    intent: 'multi_task_web',
+                    intent: subCount > 0 ? 'multi_task_web' : 'fast_qa',
                     intentReason: 'Loaded from local SQLite history.',
                     model: 'llama-3.3-70b' as TaskRun['model'],
                     spaceId: state.activeSpaceId,
-                    status: dr.status || 'completed',
+                    status: hydratedStatus,
                     replayedSkillName: dr.replayedFromSkill || undefined,
                     createdAt: new Date(startedMs).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
                     startedAt: startedMs,

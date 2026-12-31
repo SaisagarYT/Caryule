@@ -13,7 +13,7 @@ import {
   Layers,
   ShieldAlert,
   Wrench,
-} from 'lucide-react';
+} from '../common/AppPixelIcon';
 import type { SubTask, TaskPhase, TaskRun } from '../../types/agent';
 import { cancelSubTask, pauseSubTask, resumeSubTask } from '../../services/agentApi';
 import './ConcurrentRunView.css';
@@ -78,7 +78,7 @@ export const ConcurrentRunView: React.FC<ConcurrentRunViewProps> = ({
   );
   const [expandedStepsId, setExpandedStepsId] = useState<string | null>(null);
 
-  const isMultiTask = run.intent === 'multi_task_web' || run.subTasks.length > 1;
+  const isMultiTask = run.subTasks.length > 1;
   const completedCount = run.subTasks.filter((s) => s.phase === 'completed').length;
   const agg = run.aggregatedResult;
 
@@ -257,18 +257,24 @@ export const ConcurrentRunView: React.FC<ConcurrentRunViewProps> = ({
       {/* Aggregated Synthesis Card Adapted for Narrow Drawer (Stacked Worker Cards, Zero Cramped Tables) */}
       {agg && (
         <div className="crv-agg-card">
-          <p className="clean-assistant-intro">{agg.summary}</p>
+          <div className="crv-agg-summary-md">
+            <MarkdownView content={agg.summary} />
+          </div>
 
-          {agg.bullets.length > 0 && (!agg.table || agg.table.rows.length === 0) && (
-            <ul className="clean-section-bullets">
-              {agg.bullets.map((b, idx) => (
-                <li key={idx} className="clean-bullet-item">
-                  <span className="clean-bullet-dot">•</span>
-                  <span className="clean-bullet-content">{b}</span>
-                </li>
-              ))}
-            </ul>
-          )}
+          {run.subTasks.length > 1 &&
+            agg.bullets.length > 0 &&
+            (!agg.table || agg.table.rows.length === 0) && (
+              <ul className="clean-section-bullets">
+                {agg.bullets
+                  .filter((b) => !agg.summary || !b.includes(agg.summary.slice(0, 60)))
+                  .map((b, idx) => (
+                    <li key={idx} className="clean-bullet-item">
+                      <span className="clean-bullet-dot">•</span>
+                      <span className="clean-bullet-content">{b}</span>
+                    </li>
+                  ))}
+              </ul>
+            )}
 
           {/* Stacked key-value comparison cards (mobile/drawer-safe) */}
           {agg.table && agg.table.rows.length > 0 && (

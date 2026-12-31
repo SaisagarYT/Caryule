@@ -132,6 +132,7 @@ export interface TaskRun {
   pinned?: boolean;
   intent: IntentRoute;
   intentReason: string;
+  orchestratorThought?: string;
   topology?: ExecutionTopology;
   replayedSkillId?: string;
   replayedSkillName?: string;

@@ -56,6 +56,7 @@ export interface ElectronAPI {
           | 'middleClick'
           | 'longPress'
           | 'clickAt'
+          | 'dblclickAt'
           | 'hover'
           | 'drag'
           | 'type'
