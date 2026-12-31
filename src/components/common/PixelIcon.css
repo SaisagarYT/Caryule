@@ -1,0 +1,36 @@
+.pixel-icon {
+  display: block;
+  flex-shrink: 0;
+  overflow: visible;
+}
+
+.pixel-icon-cell {
+  transition: opacity 0.16s ease, transform 0.16s ease;
+}
+
+.pixel-icon-cell.is-accent {
+  opacity: 0.42;
+}
+
+/* Subtle alive pulse when active or hovered inside a button */
+.pixel-icon.is-active .pixel-icon-cell.is-accent,
+button:hover .pixel-icon .pixel-icon-cell.is-accent {
+  animation: pixel-icon-pulse 1.5s ease-in-out infinite;
+}
+
+@keyframes pixel-icon-pulse {
+  0%, 100% {
+    opacity: 0.32;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pixel-icon.is-active .pixel-icon-cell.is-accent,
+  button:hover .pixel-icon .pixel-icon-cell.is-accent {
+    animation: none;
+    opacity: 0.9;
+  }
+}

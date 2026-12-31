@@ -1,0 +1,11 @@
+.caryule-px-icon {
+  display: inline-block;
+  flex-shrink: 0;
+  transition: opacity 0.16s ease, transform 0.16s ease;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .caryule-px-icon {
+    transition: none;
+  }
+}

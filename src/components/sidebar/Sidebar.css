@@ -29,17 +29,16 @@
   height: 38px;
   min-inline-size: 38px;
   min-block-size: 38px;
-  border-radius: 11px;
-  background-color: var(--logo-box);
-  border: 1px solid var(--chrome-border);
-  box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.06);
-  color: #f4f4f6;
+  border-radius: 10px;
+  background-color: transparent;
+  border: 1px solid transparent;
+  color: var(--text);
   display: flex;
   align-items: center;
   justify-content: center;
   cursor: pointer;
   margin-bottom: 4px;
-  transition: transform 0.15s ease, border-color 0.15s ease;
+  transition: transform 0.16s ease, background-color 0.16s ease, border-color 0.16s ease;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -49,7 +48,8 @@
 }
 
 .sidebar-logo-slot:hover {
-  border-color: var(--line-strong);
+  background-color: var(--control-hover);
+  border-color: var(--line);
   transform: scale(1.03);
 }
 
@@ -65,9 +65,9 @@
 /* Sidebar Icon Button */
 .sidebar-icon-btn {
   position: relative;
-  min-inline-size: 38px;
-  min-block-size: 38px;
-  border-radius: 11px;
+  min-inline-size: 36px;
+  min-block-size: 36px;
+  border-radius: 10px;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -79,22 +79,23 @@
 }
 
 .sidebar-icon-btn:not(.is-active):hover {
-  color: var(--text-2);
+  color: var(--text);
   background-color: var(--control-hover);
   border-color: var(--line);
 }
 
 .sidebar-icon-btn.is-active {
-  color: var(--attention);
+  color: var(--text);
 }
 
 /* Liquid Smooth Active Pill (Animated via Framer Motion layoutId) */
 .sidebar-active-pill {
   position: absolute;
   inset: 0;
-  border-radius: 11px;
+  border-radius: 10px;
   background-color: var(--surface-2);
   border: 1px solid var(--chrome-border);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
   z-index: 1;
   pointer-events: none;
 }
@@ -102,14 +103,14 @@
 /* Liquid Left Accent Indicator Bar: Cleanly centered vertically & clear of x=0 edge */
 .sidebar-active-bar {
   position: absolute;
-  left: -6px;
+  left: -7px;
   top: 0;
   bottom: 0;
   margin: auto 0;
-  width: 3px;
-  height: 18px;
+  width: 2.5px;
+  height: 14px;
   border-radius: 9999px;
-  background-color: var(--attention);
+  background-color: var(--text);
   z-index: 2;
   pointer-events: none;
 }
@@ -153,4 +154,121 @@
   border-radius: 50%;
   background-color: var(--attention);
   border: 1.5px solid var(--sidebar-bg);
+}
+
+/* Custom Animated Rotating Globe Icon */
+.nav-globe-meridian {
+  transform-box: fill-box;
+  transform-origin: center;
+  opacity: 0.72;
+}
+
+.nav-globe-m2 {
+  opacity: 0.35;
+}
+
+.nav-globe-svg.is-active .nav-globe-m1,
+.sidebar-icon-btn:hover .nav-globe-m1 {
+  animation: nav-globe-spin-a 4.8s ease-in-out infinite;
+}
+
+.nav-globe-svg.is-active .nav-globe-m2,
+.sidebar-icon-btn:hover .nav-globe-m2 {
+  animation: nav-globe-spin-b 4.8s ease-in-out infinite;
+}
+
+@keyframes nav-globe-spin-a {
+  0%, 100% { transform: scaleX(1); opacity: 0.85; }
+  50% { transform: scaleX(0.18); opacity: 0.45; }
+}
+
+@keyframes nav-globe-spin-b {
+  0%, 100% { transform: scaleX(0.22); opacity: 0.35; }
+  50% { transform: scaleX(1); opacity: 0.75; }
+}
+
+/* Custom Animated Multi-Agent Orchestrator Icon */
+.nav-orch-node,
+.nav-orch-link {
+  transition: opacity 0.2s ease, transform 0.2s ease;
+}
+
+.nav-orch-svg.is-active .nav-orch-w1,
+.sidebar-icon-btn:hover .nav-orch-w1 {
+  animation: nav-orch-pulse 1.8s ease-in-out infinite 0s;
+}
+
+.nav-orch-svg.is-active .nav-orch-w2,
+.sidebar-icon-btn:hover .nav-orch-w2 {
+  animation: nav-orch-pulse 1.8s ease-in-out infinite 0.32s;
+}
+
+.nav-orch-svg.is-active .nav-orch-w3,
+.sidebar-icon-btn:hover .nav-orch-w3 {
+  animation: nav-orch-pulse 1.8s ease-in-out infinite 0.64s;
+}
+
+.nav-orch-svg.is-active .nav-orch-hub,
+.sidebar-icon-btn:hover .nav-orch-hub {
+  animation: nav-orch-hub-pulse 1.8s ease-in-out infinite;
+}
+
+@keyframes nav-orch-pulse {
+  0%, 100% { opacity: 0.45; }
+  50% { opacity: 1; }
+}
+
+@keyframes nav-orch-hub-pulse {
+  0%, 100% { opacity: 0.78; }
+  50% { opacity: 1; }
+}
+
+/* Continuous Looping Animations for Theme & Profile Icons (hover or active only) */
+.nav-theme-sun,
+.nav-theme-moon,
+.nav-profile-icon {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+.sidebar-icon-btn:hover .nav-theme-sun {
+  animation: nav-sun-spin 5s linear infinite;
+}
+
+.sidebar-icon-btn:hover .nav-theme-moon {
+  animation: nav-moon-sway 2.6s ease-in-out infinite;
+}
+
+.sidebar-icon-btn.is-active .nav-profile-icon,
+.sidebar-icon-btn:hover .nav-profile-icon {
+  animation: nav-profile-breathe 2.2s ease-in-out infinite;
+}
+
+@keyframes nav-sun-spin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+@keyframes nav-moon-sway {
+  0%, 100% { transform: rotate(-12deg); }
+  50% { transform: rotate(12deg); }
+}
+
+@keyframes nav-profile-breathe {
+  0%, 100% { transform: scale(1); opacity: 0.85; }
+  50% { transform: scale(1.08); opacity: 1; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .nav-globe-m1,
+  .nav-globe-m2,
+  .nav-orch-w1,
+  .nav-orch-w2,
+  .nav-orch-w3,
+  .nav-orch-hub,
+  .nav-theme-sun,
+  .nav-theme-moon,
+  .nav-profile-icon {
+    animation: none !important;
+  }
 }

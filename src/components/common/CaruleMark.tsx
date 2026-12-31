@@ -1,11 +1,11 @@
-import React from 'react';
+﻿import React from 'react';
 
 interface CaruleMarkProps {
   size?: number;
   className?: string;
 }
 
-/** Minimal geometric Carule monogram mark. */
+/** Minimal geometric Caryule monogram mark. */
 export const CaruleMark: React.FC<CaruleMarkProps> = ({ size = 20, className = '' }) => (
   <svg
     viewBox="0 0 24 24"
