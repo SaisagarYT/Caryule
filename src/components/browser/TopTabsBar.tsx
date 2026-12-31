@@ -1,6 +1,6 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { X, Plus, Clock, Globe } from 'lucide-react';
+import { X, Plus, Clock, Globe } from '../common/AppPixelIcon';
 import { useBrowserStore } from '../../store/useBrowserStore';
 import type { Tab } from '../../types';
 import './TopTabsBar.css';

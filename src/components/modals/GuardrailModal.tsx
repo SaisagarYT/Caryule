@@ -10,7 +10,7 @@ import {
   Hand,
   XCircle,
   X,
-} from 'lucide-react';
+} from '../common/AppPixelIcon';
 import { useAgentStore } from '../../store/useAgentStore';
 import { resolveHitl } from '../../services/agentApi';
 import type { HITLRequest } from '../../types/agent';

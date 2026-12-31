@@ -15,7 +15,7 @@ import {
   Share2,
   Globe,
   Check,
-} from 'lucide-react';
+} from '../common/AppPixelIcon';
 import type { SearchFilterTab, SearchData, ImageSearchResult } from '../../types';
 import { fetchSearchResults, extractSearchQuery } from '../../services/searchEngine';
 import { useBrowserStore } from '../../store/useBrowserStore';

@@ -1,5 +1,5 @@
 import React, { useEffect, useRef } from 'react';
-import { AlertTriangle, X } from 'lucide-react';
+import { AlertTriangle, X } from '../common/AppPixelIcon';
 
 interface ConfirmDialogProps {
   open: boolean;

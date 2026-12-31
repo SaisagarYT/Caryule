@@ -7,7 +7,7 @@ import {
   Search,
   Lock,
   PanelRight,
-} from 'lucide-react';
+} from '../common/AppPixelIcon';
 import { useBrowserStore } from '../../store/useBrowserStore';
 import { isSearchQueryUrl, extractSearchQuery } from '../../services/searchEngine';
 import { TopTabsBar } from './TopTabsBar';

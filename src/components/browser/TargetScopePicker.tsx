@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Crosshair, X, Check } from 'lucide-react';
+import { Crosshair, X, Check } from '../common/AppPixelIcon';
 import type { AgentTargetElement } from '../../types/agent';
 
 export interface TargetScopePickerProps {

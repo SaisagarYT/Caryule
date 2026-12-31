@@ -1,5 +1,5 @@
-import React, { useEffect, useRef, useState } from 'react';
-import { Check, Copy, ExternalLink, KeyRound, Loader2, LogIn, RefreshCw, X } from 'lucide-react';
+﻿import React, { useEffect, useRef, useState } from 'react';
+import { Check, Copy, ExternalLink, KeyRound, Loader2, LogIn, RefreshCw, X } from '../common/AppPixelIcon';
 import { useAgentStore } from '../../store/useAgentStore';
 import { useBrowserStore } from '../../store/useBrowserStore';
 
@@ -176,7 +176,7 @@ export const AgyAuthDialog: React.FC<AgyAuthDialogProps> = ({
           </div>
 
           <p className="saas-confirm-msg">
-            Connect your Google account so Carule’s persistent <code>agy acp</code> daemon can run
+            Connect your Google account so Caryule’s persistent <code>agy acp</code> daemon can run
             AI inference automatically on startup.
           </p>
 
@@ -209,7 +209,7 @@ export const AgyAuthDialog: React.FC<AgyAuthDialogProps> = ({
 
           {loginState?.mode === 'browser' && !loginState.authenticated && (
             <div className="st-agy-hint-box">
-              Waiting for Google sign-in confirmation in your browser. Once completed, Carule will
+              Waiting for Google sign-in confirmation in your browser. Once completed, Caryule will
               connect automatically.
             </div>
           )}

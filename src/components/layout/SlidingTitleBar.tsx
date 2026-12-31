@@ -1,6 +1,6 @@
-import React, { useState, useEffect, useRef } from 'react';
+﻿import React, { useState, useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Minus, Square, Copy, X } from 'lucide-react';
+import { Minus, Square, Copy, X } from '../common/AppPixelIcon';
 import './SlidingTitleBar.css';
 
 export const SlidingTitleBar: React.FC = () => {
@@ -192,7 +192,7 @@ export const SlidingTitleBar: React.FC = () => {
             aria-label="Window Titlebar"
           >
             <div className="sliding-titlebar-drag-region" onDoubleClick={handleMaximize}>
-              <span className="sliding-titlebar-app-name">Carule</span>
+              <span className="sliding-titlebar-app-name">Caryule</span>
             </div>
 
             <div className="sliding-titlebar-controls" aria-label="Window Controls">

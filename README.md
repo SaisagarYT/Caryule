@@ -1,8 +1,8 @@
-# Carule
+﻿# Caryule
 
 **A Multi-Agent Architecture for Autonomous and Concurrent Web Task Execution in an Agentic Browser**
 
-Carule is an Electron + React + TypeScript agentic desktop browser workspace designed around a single guiding goal: enabling an AI browser to decompose complex user goals into independent tasks and execute them **concurrently** inside isolated browser contexts—with unified task monitoring, verification, failure recovery, security guardrails, and human-in-the-loop (HITL) oversight.
+Caryule is an Electron + React + TypeScript agentic desktop browser workspace designed around a single guiding goal: enabling an AI browser to decompose complex user goals into independent tasks and execute them **concurrently** inside isolated browser contexts—with unified task monitoring, verification, failure recovery, security guardrails, and human-in-the-loop (HITL) oversight.
 
 > See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the complete problem statement, 7-layer system architecture, 10-paper literature review, novelty positioning, and implementation status matrix.
 
@@ -13,11 +13,11 @@ Carule is an Electron + React + TypeScript agentic desktop browser workspace des
 Existing AI browser agents commonly operate with a single continuous reasoning context over isolated automation flows. Handling multiple concurrent workflows (researching, reading documents, managing emails, comparing pages) in a single reasoning loop causes context interference, execution delays, and loss of state.
 
 **Short Summary:**
-> Existing AI browser agents face limitations in concurrent task execution, context management, reliability, and user control. Carule proposes a multi-agent agentic browser in which a supervisory orchestrator decomposes user goals into independent tasks and delegates them to isolated task agents executing concurrently while preserving task-specific context, execution verification, recovery, security controls, and human oversight.
+> Existing AI browser agents face limitations in concurrent task execution, context management, reliability, and user control. Caryule proposes a multi-agent agentic browser in which a supervisory orchestrator decomposes user goals into independent tasks and delegates them to isolated task agents executing concurrently while preserving task-specific context, execution verification, recovery, security controls, and human oversight.
 
 ### Research Novelty Scope
-Following a review of 10 related papers (see [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md#4-literature-review--novelty-positioning)), standard capabilities such as natural-language planning, single-agent Playwright navigation, `mmid` DOM tagging, workflow replay, recovery heuristics, HITL approvals, and copilot drawers are treated as **established foundations**, not standalone novelty claims. Carule's primary research & engineering focus is:
-1. **Concurrent execution of independent tasks within Carule** via an isolated Playwright `BrowserContext` pool and supervisory orchestration.
+Following a review of 10 related papers (see [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md#4-literature-review--novelty-positioning)), standard capabilities such as natural-language planning, single-agent Playwright navigation, `mmid` DOM tagging, workflow replay, recovery heuristics, HITL approvals, and copilot drawers are treated as **established foundations**, not standalone novelty claims. Caryule's primary research & engineering focus is:
+1. **Concurrent execution of independent tasks within Caryule** via an isolated Playwright `BrowserContext` pool and supervisory orchestration.
 2. **Unified task monitoring and result aggregation across concurrent browser sessions** inside a single workspace.
 
 ---
@@ -39,7 +39,7 @@ Following a review of 10 related papers (see [docs/ARCHITECTURE.md](docs/ARCHITE
 | Area | Current Implementation | Target / Next Work |
 | :--- | :--- | :--- |
 | **Desktop & UI Shell** | Electron 45 unified `BrowserView` (zero-reload card capture & Watch), IPC bridge (`electron/preload.ts`), OS top-edge cursor hover `SlidingTitleBar`, dark/light monochrome design tokens, WCAG `:focus-visible` & `prefers-reduced-motion` support | Wire CDP `Page.startScreencast` WebSocket stream (`/api/v1/screencasts`) for browser-mode live previews |
-| **Copilot & Multitasking UI** | Phases 1–4 complete: `AIChatSidebar`, `AIChatPage`, `MultiBrowserPage` (`AgentCard`, `WorkerPagePreview`, `BrowserWatchPanel` with `Take over` / `Resume Carule`, `EndSummaryCard` with `Save as Skill`, `RunsDrawer`, 2-column `Recording` visual replay), `ZenCenter`, `SearchResultsView` | Connect `AIChatSidebar` & `MultiBrowserPage` to live `/api/tasks/execute` orchestration and SSE progress streams |
+| **Copilot & Multitasking UI** | Phases 1–4 complete: `AIChatSidebar`, `AIChatPage`, `MultiBrowserPage` (`AgentCard`, `WorkerPagePreview`, `BrowserWatchPanel` with `Take over` / `Resume Caryule`, `EndSummaryCard` with `Save as Skill`, `RunsDrawer`, 2-column `Recording` visual replay), `ZenCenter`, `SearchResultsView` | Connect `AIChatSidebar` & `MultiBrowserPage` to live `/api/tasks/execute` orchestration and SSE progress streams |
 | **Backend & Multi-Agent Engine** | Architecture & module design documented in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Build Port `8000` API, Playwright `BrowserContext` pool, Tri-Agent loop (OpenRouter / Llama 3.3), local `safeStorage` vault, SSRF guardrails, Skill fast-replay, and embedded SQLite schemas |
 
 ---
@@ -68,7 +68,7 @@ npm run preview
 ## Repository Structure
 
 ```text
-Carule/
+Caryule/
 ├── electron/
 │   ├── main.ts            # Electron BrowserWindow, BrowserView pool, OS top-hover IPC
 │   └── preload.ts           # contextBridge window.electronAPI bindings
